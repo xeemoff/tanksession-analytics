@@ -232,6 +232,14 @@ class UpdateManagerTests(ReleaseFixture):
     def test_manager_recalls_only_valid_game_and_sorts_client_folders_numerically(self):
         for folder in ('1.9.0.0', '1.99.0.0', 'tanksession_backups', '1.98'):
             (self.game / 'mods' / folder).mkdir()
+        linked = self.game / 'mods' / '2.0.0.0'
+        if sys.platform == 'win32':
+            self.good("New-Item -ItemType Junction -Path %s -Target %s | Out-Null" %
+                      (self.q(linked), self.q(self.destination)))
+        else:
+            linked.symlink_to(self.destination, target_is_directory=True)
+        blocked = self.ps("Get-TankSessionClientFolder %s '2.0.0.0'" % self.q(self.game))
+        self.assertNotEqual(blocked.returncode, 0)
         versions = json.loads(self.good("ConvertTo-Json -Compress -InputObject @(Get-TankSessionClientVersions %s)" %
                                        self.q(self.game)))
         self.assertEqual(versions, ['1.99.0.0', self.client, '1.9.0.0'])
