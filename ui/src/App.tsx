@@ -202,7 +202,7 @@ function GoalCard({ goals, selected, editable = false }: { goals: Goal[]; select
   const achieved = goal.status === 'achieved';
   const ambiguous = goal.status === 'identity_ambiguous';
   return <section className="goal-card">
-    <div className="section-heading"><h2>Личная цель</h2><span className="subtle-tag">{goal.window} БОЁВ</span></div>
+    <div className="section-heading"><h2>Личная цель</h2><span className="subtle-tag">{goal.window + ' БОЁВ'}</span></div>
     {available.length > 1 && <div className="page-controls goal-navigation"><Button type="button" aria-label="Предыдущая цель" disabled={current === 0} onClick={() => setIndex(current - 1)}>Назад</Button><span>{String(current + 1) + ' / ' + available.length}</span><Button type="button" aria-label="Следующая цель" disabled={current + 1 >= available.length} onClick={() => setIndex(current + 1)}>Далее</Button></div>}
     <div className="goal-vehicle"><span className="target-symbol">◎</span><strong>{vehicleLabel(goal.vehicle, goal.vehicle_label)}</strong></div>
     <div className="goal-values"><strong>{formatNumber(goal.avg_damage)}</strong><span>{'/ ' + formatNumber(goal.target)}</span></div>
@@ -211,7 +211,7 @@ function GoalCard({ goals, selected, editable = false }: { goals: Goal[]; select
       <div className={'progress-fill' + (achieved ? ' progress-done' : '')} style={{ width: percent + '%' }} />
     </div>}
     <div className="goal-status"><span className={achieved ? 'positive' : 'muted'}>{goalLabels[goal.status]}</span><span>{goal.battles + '/' + goal.window}</span></div>
-    <span className="tiny muted">Урон известен в {goal.known_damage} боях. {ambiguous ? 'Старая история сохранена. Для цели выберите машину с подтверждённым идентификатором.' : 'Для достижения нужен известный урон во всей серии.'}</span>
+    <p className="tiny muted">{'Урон известен в ' + goal.known_damage + ' боях. ' + (ambiguous ? 'Старая история сохранена. Для цели выберите машину с подтверждённым идентификатором.' : 'Для достижения нужен известный урон во всей серии.')}</p>
   </section>;
 }
 

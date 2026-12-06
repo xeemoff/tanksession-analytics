@@ -61,7 +61,7 @@ class ReleaseFixture(unittest.TestCase):
             validation_path = self.root / 'docs/release-validation.json'
             validation = json.loads(validation_path.read_text(encoding='utf-8'))
             validation.update({'status': 'verified', 'release_version': self.version,
-                               'tested_client_version': '1.46.0.0', 'tested_at': '2026-01-01',
+                               'tested_client_version': validation['target_client_version'], 'tested_at': '2026-01-01',
                                'tested_package_sha256': self.digest,
                                'checks': dict.fromkeys(package_release.CHECKS, True)})
             validation_path.write_text(json.dumps(validation), encoding='utf-8')
@@ -96,7 +96,7 @@ class ReleaseTests(ReleaseFixture):
             manifest = json.loads(archive.read('manifest.json'))
             self.assertEqual(manifest['sha256'], self.digest)
             self.assertEqual(manifest['package_size'], len(self.package.read_bytes()))
-            self.assertEqual(manifest['client_versions'], ['1.46.0.0'])
+            self.assertEqual(manifest['client_versions'], ['1.47.0.0'])
             self.assertEqual(manifest['channel'], 'prerelease' if '-' in self.version else 'stable')
             self.assertEqual(manifest['native_validation'], 'pending' if '-' in self.version else 'verified')
             with zipfile.ZipFile(self.package) as package:
@@ -124,13 +124,13 @@ class ReleaseTests(ReleaseFixture):
         with self.assertRaisesRegex(ValueError, 'incomplete'):
             package_release.release_gate('1.0.0', self.digest, validation)
         validation.update({'status': 'verified', 'release_version': '1.0.0',
-                           'tested_client_version': '1.46.0.0', 'tested_at': '2026-01-01',
+                           'tested_client_version': validation['target_client_version'], 'tested_at': '2026-01-01',
                            'tested_package_sha256': self.digest,
                            'checks': dict.fromkeys(package_release.CHECKS, True)})
         self.assertEqual(package_release.release_gate('1.0.0', self.digest, validation)['channel'], 'stable')
         for field, value, message in (
             ('tested_package_sha256', '0' * 64, 'SHA-256'),
-            ('tested_client_version', '1.47.0.0', 'incomplete'),
+            ('tested_client_version', '1.46.0.0', 'incomplete'),
             ('tested_at', '3000-01-01', 'future'),
             ('evidence', '../private.log', 'repository-local'),
         ):
@@ -157,9 +157,10 @@ class WindowsInstallerTests(ReleaseFixture):
         with zipfile.ZipFile(archive) as bundle:
             bundle.extractall(self.installer)
         self.game = self.root / 'game with spaces'
-        self.version = '1.46.0.0'
+        self.version = '1.47.0.0'
         self.destination = self.game / 'mods' / self.version
         self.destination.mkdir(parents=True)
+        (self.game / 'mods/1.46.0.0').mkdir()
         (self.game / 'WorldOfTanks.exe').write_bytes(b'not an executable')
         self.config = self.game / 'mods/configs/tanksession_analytics/battles.jsonl'
         self.config.parent.mkdir(parents=True)
@@ -222,9 +223,9 @@ class WindowsInstallerTests(ReleaseFixture):
         self.assertTrue(self.old.exists())
         self.assertFalse((self.game / 'mods/tanksession_backups').exists())
         for version, reason in (
-            ('', 'Укажите точную версию клиента'),
-            ('1.47.0.0', 'Этот пакет не предназначен для клиента'),
-            ('../configs', 'Укажите точную версию клиента'),
+            ('', 'точную версию клиента'),
+            ('1.46.0.0', 'Этот пакет не предназначен для клиента'),
+            ('../configs', 'точную версию клиента'),
         ):
             rejected = self.run_installer(version=version)
             self.assert_rejected_for(rejected, reason)

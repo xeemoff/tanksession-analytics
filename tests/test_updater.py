@@ -32,7 +32,7 @@ class UpdateManagerTests(ReleaseFixture):
         with zipfile.ZipFile(archive) as z:
             z.extractall(self.installer)
         self.game = self.root / "game spaces '$&`"
-        self.client = '1.46.0.0'
+        self.client = json.loads((self.installer / 'manifest.json').read_text())['client_versions'][0]
         self.destination = self.game / 'mods' / self.client
         self.destination.mkdir(parents=True)
         (self.game / 'WorldOfTanks.exe').write_bytes(b'inert')
@@ -118,10 +118,10 @@ class UpdateManagerTests(ReleaseFixture):
                 "[IO.File]::Copy($source,$Destination); %s }; ") % (
                     self.q(fixture['metadata']), self.q(fixture['checksum']), self.q(fixture['archive']), extra)
 
-    def install(self, fixture, directory=None, preview=True):
+    def install(self, fixture, directory=None, preview=True, client=None):
         return "Install-TankSessionUpdate %s %s %s %s %s %s" % (
             self.q(directory or self.installer), self.q(self.installer), self.q(self.game),
-            self.q(self.client), self.q(fixture['version']), '$true' if preview else '$false')
+            self.q(client or self.client), self.q(fixture['version']), '$true' if preview else '$false')
 
     def assert_untouched(self):
         self.assertEqual(self.old.read_bytes(), b'previous package sentinel')
@@ -184,6 +184,68 @@ class UpdateManagerTests(ReleaseFixture):
             self.assertNotEqual(result.returncode, 0, (name, result.stdout))
             self.assert_untouched()
         self.assertFalse((self.installer / 'escape.ps1').exists())
+
+    def test_candidate_can_target_new_client_without_migrating_the_old_packages(self):
+        new_client = '1.48.0.0'
+        new_folder = self.game / 'mods' / new_client
+        new_folder.mkdir()
+        old_loader = self.destination / 'net.openwg.gameface_1.2.2.mtmod'
+        old_loader.write_bytes(b'inert loader in previous client')
+
+        def change_client(files):
+            manifest = json.loads(files['manifest.json'])
+            manifest['client_versions'] = [new_client]
+            files['manifest.json'] = json.dumps(manifest).encode()
+
+        fixture = self.update_fixture(transform=change_client)
+        local = self.ps('Install-TankSessionBundle %s %s %s' %
+                        (self.q(self.installer), self.q(self.game), self.q(new_client)))
+        self.assertNotEqual(local.returncode, 0)
+        self.assertEqual(list(new_folder.iterdir()), [])
+        result = json.loads(self.good(self.offline(fixture) +
+                                      self.install(fixture, client=new_client) + ' | ConvertTo-Json -Compress'))
+        self.assertEqual(result['Gameface']['State'], 'missing')
+        self.assertEqual([p.name for p in new_folder.iterdir()], [fixture['package']])
+        self.assertEqual(old_loader.read_bytes(), b'inert loader in previous client')
+        self.assertEqual(self.old.read_bytes(), b'previous package sentinel')
+        self.assertEqual(self.other.read_bytes(), b'unrelated sentinel')
+        with zipfile.ZipFile(result['HistoryBackup']) as z:
+            self.assertEqual(z.read('battles.jsonl'), self.history.read_bytes())
+
+    def test_openwg_diagnostic_only_counts_packages_in_selected_folder(self):
+        old = self.game / 'mods' / '1.46.0.0'
+        old.mkdir()
+        (old / 'net.openwg.gameface_1.2.2.mtmod').write_bytes(b'inert')
+        (self.destination / 'net.openwg.gameface_1.3.0.wotmod').write_bytes(b'inert')
+        check = ('Install-TankSessionBundle %s %s %s $true | Select-Object -ExpandProperty Gameface | '
+                 'ConvertTo-Json -Compress') % (self.q(self.installer), self.q(self.game), self.q(self.client))
+        self.assertEqual(json.loads(self.good(check))['State'], 'missing')
+        loader = self.destination / 'net.openwg.gameface_1.3.0.mtmod'
+        loader.write_bytes(b'inert')
+        found = json.loads(self.good(check))
+        self.assertEqual(found['State'], 'present')
+        self.assertIn(loader.name, found['Message'])
+        (self.destination / 'net.openwg.gameface_1.2.2.mtmod').write_bytes(b'inert')
+        self.assertEqual(json.loads(self.good(check))['State'], 'multiple')
+        self.assert_untouched()
+
+    def test_manager_recalls_only_valid_game_and_sorts_client_folders_numerically(self):
+        for folder in ('1.9.0.0', '1.99.0.0', 'tanksession_backups', '1.98'):
+            (self.game / 'mods' / folder).mkdir()
+        versions = json.loads(self.good("ConvertTo-Json -Compress -InputObject @(Get-TankSessionClientVersions %s)" %
+                                       self.q(self.game)))
+        self.assertEqual(versions, ['1.99.0.0', self.client, '1.9.0.0'])
+        appdata = self.root / 'preferences'
+        appdata.mkdir()
+        isolate = "$env:LOCALAPPDATA=%s; " % self.q(appdata)
+        self.good(isolate + "Save-TankSessionGame %s" % self.q(self.game))
+        self.assertTrue(Path(self.good(isolate + "Read-TankSessionSavedGame")).samefile(self.game))
+        invalid = self.root / 'not a game'
+        invalid.mkdir()
+        self.assertNotEqual(self.ps(isolate + "Save-TankSessionGame %s" % self.q(invalid)).returncode, 0)
+        self.assertTrue(Path(self.good(isolate + "Read-TankSessionSavedGame")).samefile(self.game))
+        (self.game / 'WorldOfTanks.exe').unlink()
+        self.assertEqual(self.good(isolate + "Read-TankSessionSavedGame"), '')
 
     def test_incompatible_client_refused_before_install(self):
         def change_client(files):

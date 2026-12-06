@@ -3,7 +3,7 @@
 **Персональная аналитика завершённых боёв для «Мира танков».**
 
 ![Проверки основной ветки](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml/badge.svg?branch=main)
-![Версия](https://img.shields.io/badge/version-2.0.0--rc3-b79b63)
+![Версия](https://img.shields.io/badge/version-2.0.0--rc4-b79b63)
 ![Python](https://img.shields.io/badge/Python-2.7%20%7C%203.9%2B-3776ab)
 ![React](https://img.shields.io/badge/React-TypeScript-2e7f96)
 ![C++23](https://img.shields.io/badge/C%2B%2B-23-6b74af)
@@ -11,9 +11,9 @@
 
 TankSession Analytics собирает собственные послебоевые результаты и показывает динамику урона, карты и технику, активность, экономику, цели и отчёты за период. Интерфейс на **React + TypeScript** доступен в ангаре через **Gameface** и отдельно в браузере. Самостоятельный **C++23-движок** строит офлайн-отчёты по той же проверенной истории. Данные обрабатываются и хранятся локально; внешние серверы проекта не используются.
 
-[Быстрый старт](START_HERE_RU.md) · [Установка](docs/INSTALL_RU.md) · [Изменения 2.0](docs/releases/v2.0.0-rc3.md) · [Архитектура](docs/ARCHITECTURE_RU.md) · [Готовность 2.0](docs/READINESS_2_0_0_RU.md) · [Протокол испытаний](docs/CLIENT_VALIDATION_RU.md)
+[Быстрый старт](START_HERE_RU.md) · [Установка](docs/INSTALL_RU.md) · [Изменения 2.0](docs/releases/v2.0.0-rc4.md) · [Архитектура](docs/ARCHITECTURE_RU.md) · [Готовность 2.0](docs/READINESS_2_0_0_RU.md) · [Протокол испытаний](docs/CLIENT_VALIDATION_RU.md)
 
-> **2.0.0-rc3 — исправления прокрутки Gameface и обновление через менеджер.** На клиенте 1.46.0.0 в RC2 подтверждены сохранение настроек после перезапуска, подпись техники, пагинация и обновление опыта нового боя после бонуса. Колесо и кнопки прокрутки не работали; эти изменения RC3 требуют новой игровой проверки. Стабильный 2.0.0 ещё не принят. [Фактический протокол](docs/CLIENT_VALIDATION_RU.md). Проект самостоятельный и неофициальный.
+> **2.0.0-rc4 предназначен для проверки на клиенте «Мир танков» 1.47.0.0.** Менеджер показывает наличие загрузчика OpenWG в выбранной версии игры. В ангаре исправлены поиск истории и несколько элементов интерфейса. Для выпуска стабильной 2.0.0 требуется игровая проверка нового пакета. [Протокол](docs/CLIENT_VALIDATION_RU.md).
 
 ## Возможности
 
@@ -57,14 +57,14 @@ TankSession Analytics собирает собственные послебоев
 
 ## Скачать и установить
 
-**[Скачать 2.0.0-rc3](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc3)** — страница кандидата с готовыми архивами и контрольными суммами. Текущий статус автоматических проверок и испытаний в игре — в [отчёте готовности](docs/READINESS_2_0_0_RU.md).
+**[Скачать 2.0.0-rc4](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc4)** — страница кандидата с готовыми архивами и контрольными суммами. Текущий статус автоматических проверок и испытаний в игре — в [отчёте готовности](docs/READINESS_2_0_0_RU.md).
 
 | Файл | Назначение |
 |---|---|
-| [Windows.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc3/TankSession_Analytics_2.0.0-rc3_Windows.zip) | `.mtmod`, SHA-256, manifest, графический менеджер, инструкция и примечания. Для установки не нужны Python и Node.js |
-| `ru.tanksession.analytics_2.0.0-rc3.mtmod` и `.sha256` | Пакет и контрольная сумма для ручной установки |
-| [Preview.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc3/TankSession_Analytics_2.0.0-rc3_Preview.zip) | Браузерный просмотр с готовыми ресурсами. Нужны Python 3.9+ и браузер; Node.js не требуется |
-| [Native Windows x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc3/TankSession_Analytics_2.0.0-rc3_Native_Windows_x64.zip) / [Linux x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc3/TankSession_Analytics_2.0.0-rc3_Native_Linux_x64.zip) | Отдельный C++-движок и Python 3-адаптер для отчётов; в игру не устанавливается |
+| [Windows.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/TankSession_Analytics_2.0.0-rc4_Windows.zip) | `.mtmod`, SHA-256, manifest, графический менеджер, инструкция и примечания. Для установки не нужны Python и Node.js |
+| `ru.tanksession.analytics_2.0.0-rc4.mtmod` и `.sha256` | Пакет и контрольная сумма для ручной установки |
+| [Preview.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/TankSession_Analytics_2.0.0-rc4_Preview.zip) | Браузерный просмотр с готовыми ресурсами. Нужны Python 3.9+ и браузер; Node.js не требуется |
+| [Native Windows x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/TankSession_Analytics_2.0.0-rc4_Native_Windows_x64.zip) / [Linux x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/TankSession_Analytics_2.0.0-rc4_Native_Linux_x64.zip) | Отдельный C++-движок и Python 3-адаптер для отчётов; в игру не устанавливается |
 
 В выпуске для каждого из пяти файлов есть отдельный `.sha256`. Промежуточные [артефакты Actions](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml) хранятся 14 дней; для их скачивания может требоваться вход в GitHub. Полная инструкция — [INSTALL_RU.md](docs/INSTALL_RU.md).
 
@@ -73,7 +73,7 @@ TankSession Analytics собирает собственные послебоев
 
 **Папку `mods/configs/tanksession_analytics/` сохраняй.** В ней находятся история, ожидания результатов и настройки. Установщик их не изменяет. Для Gameface требуется отдельно установленный совместимый OpenWG Gameface и включённая настройка `experimental_gameface_ui`. Окно и экспериментальное восстановление через кэш по умолчанию выключены. Подробности подключения — в [GAMEFACE_RU.md](docs/GAMEFACE_RU.md).
 
-Менеджер 2.0 перед обновлением сохраняет снимок истории и настроек в `mods/tanksession_data_backups/`. Экспорт переносит весь локальный снимок; импорт заменяет перечисленные файлы после резервирования текущих данных. Это отдельная операция с явным подтверждением, а не автоматическое слияние журналов. В RC3 проверка и кнопка скачивания/установки обращаются к GitHub только по действию пользователя, без истории и настроек в запросе. Архив проверяется до установки; менеджер переключается на отдельную проверенную папку новой версии. Для перехода с RC2 архив RC3 нужно один раз распаковать вручную.
+Менеджер резервирует историю и настройки в `mods/tanksession_data_backups/`. После патча с 1.46 до 1.47 распакуй Windows-архив RC4 в отдельную папку. В RC3 список целевых версий ограничен 1.46. История и профиль находятся в общей папке игры. [Переход с RC3](docs/INSTALL_RU.md).
 
 ## Зачем отдельный C++-движок
 
@@ -176,8 +176,8 @@ cd ..
 
 ```powershell
 python tools/build.py --python2 "C:/Python27/python.exe"
-python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc3.mtmod"
-python tools/package_release.py --tag v2.0.0-rc3
+python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc4.mtmod"
+python tools/package_release.py --tag v2.0.0-rc4
 ```
 
 `--verify` проверяет состав, CRC, метаданные и заголовки байткода без исполнения архива. Публикация по тегу повторяет автоматические проверки; стабильный канал дополнительно требует закрытого живого протокола и SHA-256 именно проверенного пакета.

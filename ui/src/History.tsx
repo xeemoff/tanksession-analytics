@@ -57,8 +57,19 @@ export function BattleHistory({ snapshot, onPage, onFilter, busy = false }: {
   return <section className="history-section">
     <div className="section-heading"><h2>{pagination ? 'История боёв' : 'Последние бои'}</h2><span className="small muted">{pagination ? pagination.total + (snapshot.selection.history_query ? ' найдено из ' + snapshot.summary.battles : ' записей · выбранная техника') : 'До 12 последних результатов'}</span></div>
     {'history_sort' in snapshot.selection && <div className="history-controls">
-      <form className="history-search" onSubmit={event => { event.preventDefault(); filter(); }}><label className="search-field"><span className="sr-only">Поиск по всей истории</span><input type="search" maxLength={64} value={query} className={busy || !onFilter ? 'is-disabled' : ''} disabled={busy || !onFilter} placeholder="Техника, карта, исход…" onChange={event => setQuery(event.target.value)} /></label><Button type="submit" disabled={busy || !onFilter}>Найти</Button>
-        {(query || snapshot.selection.history_query) && <Button type="button" disabled={busy || !onFilter} onClick={() => { setQuery(''); filter(sort, ''); }}>Сбросить поиск</Button>}</form>
+      <div className="history-search" role="search" aria-label="Поиск по истории боёв">
+        <label className="search-field"><span className="sr-only">Поиск по всей истории</span>
+          <input type="search" maxLength={64} value={query} className={busy || !onFilter ? 'is-disabled' : ''}
+            disabled={busy || !onFilter} placeholder="Техника, карта, исход…" onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.repeat) return;
+              event.preventDefault();
+              filter(sort, event.currentTarget.value);
+            }} />
+        </label>
+        <Button type="button" disabled={busy || !onFilter} onClick={() => filter()}>Найти</Button>
+        {(query || snapshot.selection.history_query) && <Button type="button" disabled={busy || !onFilter} onClick={() => { setQuery(''); filter(sort, ''); }}>Сбросить поиск</Button>}
+      </div>
       <div className="insight-switch history-sort" role="group" aria-label="Сортировка всей истории">
         {([['time_desc', 'Новые'], ['time_asc', 'Старые'], ['damage_desc', 'Урон'], ['xp_desc', 'Опыт'], ['credits_desc', 'Кредиты']] as const).map(([key, label]) => <Button type="button" key={key} aria-pressed={sort === key} className={sort === key ? 'active' : ''} disabled={busy || !onFilter} onClick={() => filter(key)}>{label}</Button>)}
       </div>

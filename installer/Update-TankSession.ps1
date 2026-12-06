@@ -278,7 +278,9 @@ function Install-TankSessionUpdate([string]$Directory, [string]$ManagerRoot, [st
                                   [string]$Version, [bool]$IncludePrerelease, [scriptblock]$Progress = $null) {
     $null = ConvertTo-TankSessionSemVer $Version
     $current = Read-TankSessionBundle $Directory
-    $null = Get-TankSessionDestination $GameRoot $ClientVersion $current
+    # The selected folder may belong to a client newer than the running
+    # manager. Only the downloaded and verified bundle declares update support.
+    $null = Get-TankSessionClientFolder $GameRoot $ClientVersion
     Assert-TankSessionGameStopped
     Assert-TankSessionRegularPath $ManagerRoot
     $root = (Get-Item -Force -LiteralPath $ManagerRoot).FullName
@@ -331,7 +333,7 @@ function Install-TankSessionUpdate([string]$Directory, [string]$ManagerRoot, [st
         $after = { param($m, $d, $state) Set-TankSessionManagerPointer $state.Root $state.Prepared }
         $installed = Install-TankSessionBundle $staged $GameRoot $ClientVersion $false $before $after $context
         $committed = $true
-        return [PSCustomObject]@{ Status = 'updated'; Version = $Version; Directory = $staged; Backup = $installed.Backup; HistoryBackup = $installed.HistoryBackup }
+        return [PSCustomObject]@{ Status = 'updated'; Version = $Version; Directory = $staged; Backup = $installed.Backup; HistoryBackup = $installed.HistoryBackup; Gameface = $installed.Gameface }
     } finally {
         # Only exact newly-created directories are removed. No recursive walk
         # through an unvalidated caller-selected path is used for cleanup.

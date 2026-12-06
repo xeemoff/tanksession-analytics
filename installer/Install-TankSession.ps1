@@ -177,22 +177,25 @@ function Read-TankSessionBundle([string]$Directory) {
     return $manifest
 }
 
-function Get-TankSessionDestination([string]$Path, [string]$Version, $Manifest) {
+function Get-TankSessionGameRoot([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)) {
         throw 'Укажите существующую папку установленной игры.'
     }
     Assert-TankSessionRegularPath $Path
     $root = (Get-Item -LiteralPath $Path).FullName
-    $gameFound = $false
+    $mods = Join-Path $root 'mods'
+    if (-not (Test-Path -LiteralPath $mods -PathType Container)) { throw 'В указанной папке игры нет каталога mods.' }
+    Assert-TankSessionRegularPath $mods
     foreach ($name in @('WorldOfTanks.exe', 'Tanki.exe', 'win64\WorldOfTanks.exe', 'win32\WorldOfTanks.exe')) {
-        if (Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf) { $gameFound = $true }
+        if (Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf) { return $root }
     }
-    if (-not $gameFound) { throw 'В указанной папке не найден исполняемый файл игры.' }
-    if ([string]::IsNullOrWhiteSpace($Version) -or $Version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
-        throw 'Укажите точную версию клиента, например 1.46.0.0. Автоматический выбор не выполняется.'
-    }
-    if (@($Manifest.client_versions) -cnotcontains $Version) {
-        throw "Этот пакет не предназначен для клиента $Version. Проверьте описание выпуска."
+    throw 'В указанной папке не найден исполняемый файл игры.'
+}
+
+function Get-TankSessionClientFolder([string]$Path, [string]$Version) {
+    $root = Get-TankSessionGameRoot $Path
+    if ($Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') {
+        throw 'Выберите точную версию клиента из папки mods.'
     }
     $destination = Join-Path (Join-Path $root 'mods') $Version
     if (-not (Test-Path -LiteralPath $destination -PathType Container)) {
@@ -200,6 +203,33 @@ function Get-TankSessionDestination([string]$Path, [string]$Version, $Manifest) 
     }
     Assert-TankSessionRegularPath $destination
     return $destination
+}
+
+function Get-TankSessionDestination([string]$Path, [string]$Version, $Manifest) {
+    $destination = Get-TankSessionClientFolder $Path $Version
+    if (@($Manifest.client_versions) -cnotcontains $Version) {
+        throw "Этот пакет не предназначен для клиента $Version. Нажмите «Проверить обновления» в менеджере."
+    }
+    return $destination
+}
+
+function Get-TankSessionGamefaceStatus([string]$Destination) {
+    $files = @(Get-ChildItem -LiteralPath $Destination -Filter 'net.openwg.gameface_*.mtmod' -File | Where-Object {
+        $_.Name -match '^net\.openwg\.gameface_[0-9]+(?:\.[0-9]+)+(?:-[0-9a-z.-]+)?\.mtmod$' -and
+        $_.Length -gt 0 -and ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
+    })
+    $version = [IO.Path]::GetFileName($Destination)
+    if ($files.Count -eq 0) {
+        $state = 'missing'
+        $message = "В mods\$version отсутствует OpenWG Gameface для окна F8. Откройте релизы OpenWG и установите загрузчик для «Мира танков», совместимый с $version. Сбор статистики доступен отдельно."
+    } elseif ($files.Count -gt 1) {
+        $state = 'multiple'
+        $message = "В mods\$version найдено несколько пакетов OpenWG Gameface. Проверьте, какая версия загрузчика подходит для $version, и оставьте один подходящий пакет."
+    } else {
+        $state = 'present'
+        $message = "В mods\$version найден файл $($files[0].Name). Работу окна F8 проверьте в ангаре при включённом experimental_gameface_ui."
+    }
+    return [PSCustomObject]@{ State = $state; Message = $message }
 }
 
 function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$Version, [bool]$ValidateOnly = $false,
@@ -214,8 +244,9 @@ function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$V
         $_.Name -cmatch '^ru\.tanksession\.analytics_[0-9A-Za-z._-]+\.mtmod$'
     })
     foreach ($old in $oldPackages) { Assert-TankSessionRegularPath $old.FullName }
+    $gameface = Get-TankSessionGamefaceStatus $destination
     if ($ValidateOnly) {
-        return [PSCustomObject]@{ Status = 'checked'; Version = $manifest.version; ExistingPackages = $oldPackages.Count; Backup = $null }
+        return [PSCustomObject]@{ Status = 'checked'; Version = $manifest.version; ExistingPackages = $oldPackages.Count; Backup = $null; Gameface = $gameface }
     }
     $mods = (Get-Item -LiteralPath $destination).Parent.FullName
     $lockPath = Join-Path $mods '.tanksession-install.lock'
@@ -273,7 +304,7 @@ function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$V
         # Switching the manager pointer is the last operation. A failed switch
         # is handled by the same package rollback as any installation failure.
         if ($null -ne $AfterInstall) { $null = & $AfterInstall $manifest $destination $CallbackContext }
-        return [PSCustomObject]@{ Status = 'installed'; Version = $manifest.version; ExistingPackages = $oldPackages.Count; Backup = $backupPath; HistoryBackup = $historyBackup }
+        return [PSCustomObject]@{ Status = 'installed'; Version = $manifest.version; ExistingPackages = $oldPackages.Count; Backup = $backupPath; HistoryBackup = $historyBackup; Gameface = $gameface }
     } catch {
         $originalError = $_
         $rollbackErrors = @()
@@ -293,7 +324,7 @@ function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$V
         }
         throw $originalError
     } finally {
-        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
         if ($null -ne $lock) { $lock.Dispose() }
     }
 }
@@ -301,7 +332,7 @@ function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$V
 function Invoke-TankSessionInstaller {
     try {
         if ([string]::IsNullOrWhiteSpace($GamePath)) { $script:GamePath = (Read-Host 'Полный путь к игре, например C:\Games\Tanki').Trim().Trim('"') }
-        if ([string]::IsNullOrWhiteSpace($ClientVersion)) { $script:ClientVersion = (Read-Host 'Версия клиента — имя папки внутри mods, например 1.46.0.0').Trim() }
+        if ([string]::IsNullOrWhiteSpace($ClientVersion)) { $script:ClientVersion = (Read-Host 'Версия клиента — имя папки внутри mods, например 1.47.0.0').Trim() }
         $result = Install-TankSessionBundle $PSScriptRoot $GamePath $ClientVersion ([bool]$CheckOnly)
         if ($result.Status -eq 'checked') { Write-Host 'Проверка выполнена. Файлы игры не изменены.' }
         else {
@@ -310,6 +341,7 @@ function Invoke-TankSessionInstaller {
             if ($result.Backup) { Write-Host ('Предыдущие пакеты: ' + $result.Backup) }
             if ($result.HistoryBackup) { Write-Host ('Копия истории и настроек: ' + $result.HistoryBackup) }
         }
+        Write-Host $result.Gameface.Message
         Write-Host 'Статус совместимости, Gameface и известные ограничения — в INSTALL_RU.md и RELEASE_NOTES_RU.md.'
         exit 0
     } catch {
