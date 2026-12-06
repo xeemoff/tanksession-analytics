@@ -26,15 +26,53 @@ function Find-TankSessionGames([string[]]$Candidates = @()) {
     foreach ($path in $paths) {
         if ([string]::IsNullOrWhiteSpace($path) -or -not (Test-Path -LiteralPath $path -PathType Container)) { continue }
         try {
-            Assert-TankSessionRegularPath $path
-            $root = (Get-Item -LiteralPath $path).FullName
-            if (-not (Test-Path -LiteralPath (Join-Path $root 'mods') -PathType Container)) { continue }
-            foreach ($binary in @('WorldOfTanks.exe', 'Tanki.exe', 'win64\WorldOfTanks.exe', 'win32\WorldOfTanks.exe')) {
-                if (Test-Path -LiteralPath (Join-Path $root $binary) -PathType Leaf) { $found[$root] = $root; break }
-            }
+            $root = Get-TankSessionGameRoot $path
+            $found[$root] = $root
         } catch { continue }
     }
     return @($found.Values | Sort-Object)
+}
+
+function Get-TankSessionClientVersions([string]$GameRoot) {
+    $mods = Join-Path (Get-TankSessionGameRoot $GameRoot) 'mods'
+    Get-ChildItem -LiteralPath $mods -Directory | Where-Object {
+        $parsed = $null
+        $_.Name -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' -and
+            [Version]::TryParse($_.Name, [ref]$parsed) -and ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
+    } | Sort-Object { [Version]$_.Name } -Descending | Select-Object -ExpandProperty Name
+}
+
+function Read-TankSessionSavedGame {
+    if (-not $env:LOCALAPPDATA) { return '' }
+    $state = Join-Path (Join-Path $env:LOCALAPPDATA 'TankSession Analytics') 'manager-game.txt'
+    try {
+        if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return '' }
+        Assert-TankSessionRegularPath $state
+        if ((Get-Item -LiteralPath $state).Length -gt 32768) { return '' }
+        $path = [IO.File]::ReadAllText($state)
+        if (-not [IO.Path]::IsPathRooted($path)) { return '' }
+        return Get-TankSessionGameRoot $path
+    } catch { return '' } # Moved installations can be picked again in the manager.
+}
+
+function Save-TankSessionGame([string]$GameRoot) {
+    $path = Get-TankSessionGameRoot $GameRoot
+    if (-not $env:LOCALAPPDATA) { throw 'Не найдена папка локальных настроек Windows.' }
+    Assert-TankSessionRegularPath $env:LOCALAPPDATA
+    $folder = Join-Path $env:LOCALAPPDATA 'TankSession Analytics'
+    $null = [IO.Directory]::CreateDirectory($folder)
+    Assert-TankSessionRegularPath $folder
+    $state = Join-Path $folder 'manager-game.txt'
+    if (Test-Path -LiteralPath $state) {
+        Assert-TankSessionRegularPath $state
+        if ((Get-Item -LiteralPath $state).Length -le 32768 -and [IO.File]::ReadAllText($state) -ceq $path) { return }
+    }
+    $temporary = Join-Path $folder ([Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllText($temporary, $path)
+        if ([IO.File]::Exists($state)) { [IO.File]::Replace($temporary, $state, [NullString]::Value) }
+        else { [IO.File]::Move($temporary, $state) }
+    } finally { [IO.File]::Delete($temporary) }
 }
 
 function Get-TankSessionPackageBackups([string]$GameRoot, [string]$Version) {

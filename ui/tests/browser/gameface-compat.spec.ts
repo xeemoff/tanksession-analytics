@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
 // Exercise the game's transport/layout path with synthetic preview data.
 // Chromium is not the embedded renderer; the release still needs a client smoke.
-async function nativeHost(page: Page) {
-  await page.addInitScript(() => {
+async function nativeHost(page: Page, lightTheme = false) {
+  await page.addInitScript(light => {
     const listeners = new Map<string, (...args: unknown[]) => void>();
     window.isDomBuilt = true;
     window.engine = {
@@ -24,11 +24,15 @@ async function nativeHost(page: Page) {
         }
         const response = await fetch('/api/snapshot?' + query);
         const snapshot = await response.json();
+        if (light) {
+          snapshot.workspace.preferences.theme = 'light';
+          snapshot.workspace.preferences.contrast = 'high';
+        }
         window.model!.payload = JSON.stringify({ ...snapshot, source: 'game' });
         listeners.get('viewEnv.onDataChanged')?.();
       }
     };
-  });
+  }, lightTheme);
   await page.setViewportSize({ width: 1120, height: 800 });
   await page.goto('/');
   await expect(page.getByTestId('battle-count')).toBeVisible();
@@ -59,6 +63,78 @@ test('native transport keeps the history pager below all rows and card counters 
   await expect(counter).toHaveText(/^1 \/ \d+$/);
   expect(await counter.evaluate(element => getComputedStyle(element).whiteSpace)).toBe('nowrap');
   await page.screenshot({ path: 'test-results/hangar-native-compat-vehicles.png', animations: 'disabled' });
+});
+
+test('native search applies Find and Enter once each without an HTML form submit event', async ({ page }) => {
+  await nativeHost(page);
+  await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+  await page.getByRole('button', { name: 'Следующая страница боёв' }).click();
+  await expect(page.getByTestId('history-page')).toHaveText(/^2 \/ /);
+  await page.evaluate(() => document.addEventListener('submit', event => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true));
+  const searches: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/snapshot') searches.push(url.searchParams.get('history_query') || '');
+  });
+  const search = page.getByRole('searchbox', { name: 'Поиск по всей истории' });
+  await search.fill('  zzzz999  ');
+  await page.getByRole('button', { name: 'Найти', exact: true }).click();
+  await expect(page.locator('.history-no-results')).toContainText('Совпадений не найдено');
+  await expect(page.getByTestId('history-page')).toHaveText('1 / 1');
+  await search.fill('');
+  await search.press('Enter');
+  await expect(page.locator('.history-scroll .history-row')).toHaveCount(5);
+  expect(searches).toEqual(['zzzz999', '']);
+});
+
+async function textContrast(element: Locator): Promise<number> {
+  return element.evaluate(node => {
+    function luminance(color: string) {
+      const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(channel => {
+        const value = Number(channel) / 255;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+      });
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    }
+    const foreground = luminance(getComputedStyle(node).color);
+    let surface: Element | null = node;
+    while (surface && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+    if (!surface) throw new Error('No painted background for this text');
+    const background = luminance(getComputedStyle(surface).backgroundColor);
+    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+  });
+}
+
+test('light theme keeps selected picker text, pagination and empty search results legible', async ({ page }) => {
+  await nativeHost(page, true);
+  await expect(page.locator('.panel')).toHaveClass(/theme-light/);
+  const picker = page.getByRole('button', { name: 'Выбрать танк' });
+  await picker.click();
+  const selected = page.getByRole('option', { selected: true });
+  expect(await textContrast(selected)).toBeGreaterThanOrEqual(4.5);
+  await selected.hover();
+  expect(await textContrast(selected)).toBeGreaterThanOrEqual(4.5);
+  await picker.click();
+  await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+  expect(await textContrast(page.getByTestId('history-page'))).toBeGreaterThanOrEqual(4.5);
+  await page.getByRole('searchbox', { name: 'Поиск по всей истории' }).fill('zzzz999');
+  await page.getByRole('button', { name: 'Найти', exact: true }).click();
+  await expect(page.locator('.history-no-results')).toBeVisible();
+  for (const selector of ['strong', 'span']) {
+    expect(await textContrast(page.locator('.history-no-results > ' + selector))).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test('goal coverage reads as one continuous text node in the embedded layout', async ({ page }) => {
+  await nativeHost(page);
+  await page.getByRole('button', { name: 'Динамика и цели', exact: true }).click();
+  const note = page.locator('.goal-card .tiny');
+  await expect(note).toHaveText(/Урон известен в \d+ боях\./);
+  expect(await note.evaluate(element => element.childNodes.length)).toBe(1);
+  await expect(note).toHaveCSS('white-space', 'normal');
 });
 
 for (const legacyGeometry of [false, true]) test('native wheel, text buttons and keys work ' + (legacyGeometry ? 'without clientHeight (pre-1.54)' : 'with modern geometry'), async ({ page }) => {
@@ -121,6 +197,27 @@ test('native report period controls stay in a horizontal row and inside the pane
     if (width === 1120) await page.screenshot({ path: 'test-results/hangar-native-compat-report-periods.png', animations: 'disabled' });
     await buttons[1].click();
     await expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+  }
+});
+
+test('native analytics dimension and activity choices stay on one row', async ({ page }) => {
+  await nativeHost(page);
+  await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
+  const tabs = page.getByRole('group', { name: 'Разделы аналитики' });
+  for (const width of [1120, 900, 640]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [tab, label] of [['Срезы результатов', 'Срез результатов'], ['Активность', 'Группировка активности']]) {
+      await tabs.getByRole('button', { name: tab, exact: true }).click();
+      const buttons = page.getByRole('group', { name: label }).getByRole('button');
+      const boxes = await buttons.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+      expect(boxes.length).toBeGreaterThan(1);
+      for (const box of boxes) {
+        expect(box.top).toBe(boxes[0].top);
+        expect(box.right).toBeLessThanOrEqual(width);
+      }
+      await buttons.last().click();
+      await expect(buttons.last()).toHaveAttribute('aria-pressed', 'true');
+    }
   }
 });
 

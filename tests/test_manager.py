@@ -1,6 +1,7 @@
 """Exercise real PowerShell transactions on Windows; fixture packages are inert."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,7 +22,7 @@ class WindowsManagerTests(ReleaseFixture):
         with zipfile.ZipFile(archive) as source:
             source.extractall(self.installer)
         self.game = self.root / 'game with spaces'
-        self.client = '1.46.0.0'
+        self.client = json.loads((self.installer / 'manifest.json').read_text())['client_versions'][0]
         self.destination = self.game / 'mods' / self.client
         self.destination.mkdir(parents=True)
         (self.game / 'WorldOfTanks.exe').write_bytes(b'inert')
@@ -69,14 +70,27 @@ class WindowsManagerTests(ReleaseFixture):
                 output.writestr(extra[0], extra[1])
 
     def test_manager_form_constructs_and_scripts_parse(self):
+        # Isolate the remembered game from an actual user's preferences on Windows.
+        appdata = self.root / 'preferences'
+        appdata.mkdir()
+        self.good("$env:LOCALAPPDATA=%s; Save-TankSessionGame %s" % (self.q(appdata), self.q(self.game)))
+        (self.game / 'mods' / '1.46.0.0').mkdir()
         result = subprocess.run(['powershell.exe', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
                                  '-File', str(self.installer / 'TankSession-Manager.ps1'), '-SmokeTest'],
+                                env=dict(os.environ, LOCALAPPDATA=str(appdata)),
                                 capture_output=True, text=True, encoding='utf-8', timeout=60)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
         constructed = json.loads(result.stdout)
         self.assertEqual(constructed['Status'], 'constructed')
         self.assertGreaterEqual(constructed['Buttons'], 10)
-        self.assertEqual(constructed['Client'], self.client)
+        self.assertEqual(constructed['Client'], '')
+        self.assertTrue(Path(constructed['Game']).samefile(self.game))
+        self.assertIn('несколько версий', constructed['ClientStatus'])
+        # Relaunch after an update retains the exact explicitly chosen folder.
+        selected = self.good("$env:LOCALAPPDATA=%s; & %s -SmokeTest -SelectedGame %s -SelectedClient %s" % (
+            self.q(appdata), self.q(self.installer / 'TankSession-Manager.ps1'), self.q(self.game), self.q(self.client)))
+        self.assertEqual(json.loads(selected)['Client'], self.client)
+        self.assertIn('OpenWG Gameface', json.loads(selected)['ClientStatus'])
 
     def test_discovery_only_accepts_real_game_roots_and_deduplicates(self):
         empty = self.root / 'not game'
