@@ -19,7 +19,7 @@ def sha(path):
 def verify(old_archive, candidate, powershell, live):
     if sha(old_archive) != RC4_SHA256:
         raise ValueError('The reference manager does not match the official RC4 archive')
-    with tempfile.TemporaryDirectory(prefix='tanksession-upgrade-') as scratch:
+    with tempfile.TemporaryDirectory(prefix='tsa-', dir=os.environ.get('RUNNER_TEMP')) as scratch:
         root = Path(scratch)
         manager = root / 'original manager'
         game = root / 'game with spaces'

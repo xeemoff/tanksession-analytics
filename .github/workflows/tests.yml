@@ -263,9 +263,10 @@ jobs:
         shell: powershell
         run: |
           $candidate = @(Get-ChildItem candidate -Filter '*_Windows.zip')
-          if ($candidate.Count -eq 0) { Write-Output 'Stable bundle is built by the release gate.'; return }
-          if ($candidate.Count -ne 1) { throw 'Ambiguous candidate archive' }
+          $version = ([xml](Get-Content src/meta.xml -Raw)).root.version
+          if ($candidate.Count -eq 0 -and $version -notmatch '-') { Write-Output 'Stable bundle is built by the release gate.'; return }
+          if ($candidate.Count -ne 1) { throw 'Expected one candidate archive' }
           $name = 'TankSession_Analytics_2.0.0-rc4_Windows.zip'
           $old = Join-Path $env:RUNNER_TEMP $name
           Invoke-WebRequest -UseBasicParsing "https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/$name" -OutFile $old
-          python tests/verify_upgrade_archives.py $old $candidate[0].FullName
+          python tests/verify_upgrade_archives.py $old ($candidate[0].FullName)
