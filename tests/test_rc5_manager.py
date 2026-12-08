@@ -63,10 +63,12 @@ class ManagerAutomationTests(unittest.TestCase):
                     "$p=Read-TankSessionPreferences; $p.Client='1.47.0.0'; $p.Folders=$versions -join ',';"
                     "$p.IncludePreview=$false; $p.AutoCheck=$false; $p.BackupDays=0; $p.Retain=2; Save-TankSessionPreferences $p")
         p = self.run_ps('Read-TankSessionPreferences')
-        self.assertEqual((p['Game'], p['AutoCheck'], p['IncludePreview'], p['BackupDays'], p['Retain']),
-                         (str(self.game), False, False, 0, 2))
-        pick = ("$p=Read-TankSessionPreferences; $found=Get-TankSessionActiveClient $env:TSA_GAME $versions; "
-                "Select-TankSessionClient $found $versions $env:TSA_GAME $p")
+        self.assertTrue(self.game.samefile(p['Game']))
+        self.assertEqual((p['AutoCheck'], p['IncludePreview'], p['BackupDays'], p['Retain']),
+                         (False, False, 0, 2))
+        pick = ("$p=Read-TankSessionPreferences; $game=Get-TankSessionGameRoot $env:TSA_GAME; "
+                "$found=Get-TankSessionActiveClient $game $versions; "
+                "Select-TankSessionClient $found $versions $game $p")
         self.assertEqual(self.run_ps(pick), self.active.name)
         (self.game / 'mods' / '1.48.0.0').mkdir()
         self.assertEqual(self.run_ps(pick), '')
