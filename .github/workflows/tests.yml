@@ -244,3 +244,28 @@ jobs:
             dist/*_Windows.zip
           if-no-files-found: error
           retention-days: 14
+
+  released-manager-upgrade:
+    name: Released RC4 manager / Windows PowerShell 5.1
+    runs-on: windows-2022
+    needs: python2-build
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: tanksession-mtmod-candidate-${{ github.sha }}
+          path: candidate
+      - name: Install candidate with the published manager and verify existing data
+        shell: powershell
+        run: |
+          $candidate = @(Get-ChildItem candidate -Filter '*_Windows.zip')
+          if ($candidate.Count -eq 0) { Write-Output 'Stable bundle is built by the release gate.'; return }
+          if ($candidate.Count -ne 1) { throw 'Ambiguous candidate archive' }
+          $name = 'TankSession_Analytics_2.0.0-rc4_Windows.zip'
+          $old = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -UseBasicParsing "https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc4/$name" -OutFile $old
+          python tests/verify_upgrade_archives.py $old $candidate[0].FullName

@@ -20,6 +20,12 @@ $script:TsaAvailable = $null
 $script:TsaUpdateButton = $null
 $script:TsaProgressText = ''
 $script:TsaListedGame = ''
+$script:TsaFolders = ''
+$script:TsaDetection = [PSCustomObject]@{ State = 'unknown'; Version = ''; Message = '' }
+$script:TsaPreferences = Read-TankSessionPreferences
+$script:TsaWorkers = @{}
+$script:TsaChangingGame = $false
+$script:TsaShown = $false
 $script:TsaForm = New-Object Windows.Forms.Form
 $script:TsaForm.Text = 'TankSession Analytics — управление'
 $script:TsaForm.Size = New-Object Drawing.Size 860, 780
@@ -31,7 +37,7 @@ $script:TsaForm.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
 
 $layout = New-Object Windows.Forms.TableLayoutPanel
 $layout.Dock = 'Fill'; $layout.Padding = New-Object Windows.Forms.Padding 22
-$layout.ColumnCount = 1; $layout.RowCount = 10
+$layout.ColumnCount = 1; $layout.RowCount = 0
 $layout.AutoScroll = $true
 $script:TsaForm.Controls.Add($layout)
 $script:TsaForm.Add_FormClosing({ if ($script:TsaBusy) { $_.Cancel = $true } })
@@ -74,14 +80,19 @@ function Invoke-TsaAction([scriptblock]$Action) {
     $script:TsaBusy = $true
     foreach ($button in $script:TsaButtons) { $button.Enabled = $false }
     $script:TsaPath.Enabled = $false; $script:TsaVersion.Enabled = $false; $script:TsaPreview.Enabled = $false
+    foreach ($control in @($script:TsaBackupDays, $script:TsaRetain, $script:TsaAutoCheck, $script:TsaPrepareF8)) { $control.Enabled = $false }
     $script:TsaForm.UseWaitCursor = $true
     try { & $Action }
     catch { Write-TsaStatus ('Операция остановлена: ' + $_.Exception.Message) }
     finally {
         $script:TsaForm.UseWaitCursor = $false
+        $script:TsaProgress.Text = 'Готов к работе'; $script:TsaProgressText = ''
         foreach ($button in $script:TsaButtons) { $button.Enabled = $true }
         $script:TsaPath.Enabled = $true; $script:TsaVersion.Enabled = $true; $script:TsaPreview.Enabled = $true
         if ($null -ne $script:TsaUpdateButton) { $script:TsaUpdateButton.Enabled = $null -ne $script:TsaAvailable }
+        foreach ($control in @($script:TsaBackupDays, $script:TsaRetain, $script:TsaAutoCheck, $script:TsaPrepareF8)) { $control.Enabled = $true }
+        Refresh-TsaClientStatus
+        Refresh-TsaBackups
         $script:TsaBusy = $false
         if ($null -ne $script:TsaRestart) { $script:TsaForm.Close() }
     }
@@ -98,47 +109,169 @@ function Refresh-TsaBackups {
     if ($script:TsaBackups.Items.Count -gt 0) { $script:TsaBackups.SelectedIndex = 0 }
 }
 
-function Refresh-TsaClientStatus {
-    $script:TsaDependency.Text = ''
-    if (-not $script:TsaPath.Text) { return }
-    if (-not $script:TsaVersion.Text) {
-        if ($script:TsaVersion.Items.Count -gt 1) {
-            $script:TsaDependency.Text = 'В папке mods несколько версий. Выберите версию запущенного ранее клиента из списка.'
-        }
-        return
+function Save-TsaPreferences {
+    if ($script:TsaListedGame) {
+        $script:TsaPreferences.Game = $script:TsaListedGame
+        $script:TsaPreferences.Client = $script:TsaVersion.Text
+        $script:TsaPreferences.Folders = $script:TsaFolders
     }
+    $script:TsaPreferences.IncludePreview = $script:TsaPreview.Checked
+    $script:TsaPreferences.AutoCheck = $script:TsaAutoCheck.Checked
+    $script:TsaPreferences.BackupDays = [int]$script:TsaBackupDays.Value
+    $script:TsaPreferences.Retain = [int]$script:TsaRetain.Value
+    try { Save-TankSessionPreferences $script:TsaPreferences } catch { Write-TsaStatus ('Не удалось сохранить настройки менеджера. ' + $_.Exception.Message) }
+}
+
+function Refresh-TsaClientStatus {
+    $script:TsaDependency.Text = $script:TsaDetection.Message
+    if (-not $script:TsaListedGame -or -not $script:TsaVersion.Text) { return }
     try {
-        $destination = Get-TankSessionClientFolder $script:TsaPath.Text $script:TsaVersion.Text
+        $destination = Get-TankSessionClientFolder $script:TsaListedGame $script:TsaVersion.Text
         $info = Get-TankSessionGamefaceStatus $destination
-        $script:TsaDependency.Text = $(if (@($script:TsaBundle.client_versions) -cnotcontains $script:TsaVersion.Text) {
-            'Для выбранной версии игры нужен другой пакет TankSession. Нажмите «Проверить обновления». '
-        }) + $info.Message
+        $detail = if ($script:TsaDetection.Version -ceq $script:TsaVersion.Text) {
+            $script:TsaDetection.Message
+        } else { 'Версия клиента выбрана вручную.' }
+        if (@($script:TsaBundle.client_versions) -cnotcontains $script:TsaVersion.Text) {
+            $detail += ' Для выбранной версии игры нужен другой пакет TankSession. Нажмите «Проверить обновления».'
+        }
+        $script:TsaDependency.Text = $detail + [Environment]::NewLine + $info.Message
     } catch { $script:TsaDependency.Text = $_.Exception.Message }
 }
 
 function Refresh-TsaGame([string]$PreferredClient = '') {
-    $versions = @($script:TsaBundle.client_versions)
+    $previous = $script:TsaListedGame
     $game = ''
+    $versions = @()
+    $detection = [PSCustomObject]@{ State = 'unknown'; Version = ''; Message = 'Выберите папку игры.' }
     if ($script:TsaPath.Text) {
         try {
             $game = Get-TankSessionGameRoot $script:TsaPath.Text
             $versions = @(Get-TankSessionClientVersions $game)
-        } catch { $game = '' }
+            $detection = Get-TankSessionActiveClient $game $versions
+        } catch { $game = ''; $detection.Message = $_.Exception.Message }
     }
-    if ($game -and $game -eq $script:TsaListedGame -and -not $PreferredClient) { $PreferredClient = $script:TsaVersion.Text }
+    if ($game -eq $previous -and ($versions -join ',') -ceq $script:TsaFolders -and
+            $detection.State -eq $script:TsaDetection.State -and -not $PreferredClient) { $PreferredClient = $script:TsaVersion.Text }
+    $script:TsaDetection = $detection
     $script:TsaListedGame = $game
-    $script:TsaVersion.Items.Clear()
-    foreach ($version in $versions) { $null = $script:TsaVersion.Items.Add($version) }
-    if ($PreferredClient -and $script:TsaVersion.Items.Contains($PreferredClient)) { $script:TsaVersion.SelectedItem = $PreferredClient }
-    elseif ($versions.Count -eq 1) { $script:TsaVersion.SelectedIndex = 0 }
-    else { $script:TsaVersion.SelectedIndex = -1 }
+    $script:TsaFolders = $versions -join ','
+    $picked = Select-TankSessionClient $detection $versions $game $script:TsaPreferences $PreferredClient
+    $script:TsaChangingGame = $true
+    try {
+        $script:TsaVersion.Items.Clear()
+        foreach ($version in $versions) { $null = $script:TsaVersion.Items.Add($version) }
+        if ($picked) { $script:TsaVersion.SelectedItem = $picked }
+    } finally { $script:TsaChangingGame = $false }
     Refresh-TsaClientStatus
     if ($game -and $versions.Count -eq 0) { $script:TsaDependency.Text = 'В папке mods нет каталогов версий клиента.' }
     Refresh-TsaBackups
     if ($game) {
-        try { Save-TankSessionGame $game }
-        catch { Write-TsaStatus ('Не удалось запомнить папку игры. ' + $_.Exception.Message) }
+        Save-TsaPreferences
+        if ($script:TsaShown -and $game -ne $previous) { Start-TsaWorker Backup }
     }
+}
+
+function Start-TsaWorker([ValidateSet('TankSession','OpenWG','Backup')]$Kind) {
+    if ($SmokeTest -or ($Kind -eq 'Backup' -and (-not $script:TsaListedGame -or -not $script:TsaBackupDays.Value))) { return }
+    $key = switch ($Kind) {
+        TankSession { [string]$script:TsaPreview.Checked }
+        Backup { $script:TsaListedGame + '|' + $script:TsaBackupDays.Value }
+        OpenWG { 'release' }
+    }
+    if ($script:TsaWorkers.ContainsKey($Kind)) {
+        $script:TsaWorkers[$Kind].Repeat = ($key -cne $script:TsaWorkers[$Kind].Key)
+        return
+    }
+    $task = [PowerShell]::Create()
+    try {
+        $worker = {
+            param($File, $Kind, $CurrentVersion, $Preview, $Game, $Days)
+            $ErrorActionPreference = 'Stop'
+            . $File
+            switch ($Kind) {
+                TankSession { Get-TankSessionUpdate $CurrentVersion $Preview }
+                OpenWG { Get-TankSessionOpenWGRelease }
+                Backup { Invoke-TankSessionScheduledBackup $Game $Days }
+            }
+        }
+        $null = $task.AddScript($worker.ToString())
+        $null = $task.AddArgument((Join-Path $PSScriptRoot 'Manage-TankSession.ps1')).AddArgument($Kind)
+        $null = $task.AddArgument($script:TsaBundle.version).AddArgument($script:TsaPreview.Checked)
+        $null = $task.AddArgument($script:TsaListedGame).AddArgument([int]$script:TsaBackupDays.Value)
+        $script:TsaWorkers[$Kind] = [PSCustomObject]@{ Pipe = $task; Handle = $task.BeginInvoke(); Key = $key; Repeat = $false }
+    } catch { $task.Dispose(); Write-TsaStatus ($Kind + ' — ' + $_.Exception.Message) }
+}
+
+function Receive-TsaWorkers {
+    if ($script:TsaBusy) { return }
+    foreach ($kind in @($script:TsaWorkers.Keys)) {
+        $job = $script:TsaWorkers[$kind]
+        if (-not $job.Handle.IsCompleted) { continue }
+        try {
+            $items = @($job.Pipe.EndInvoke($job.Handle))
+            if ($items.Count -ne 1) { throw 'Сервис не вернул результат проверки.' }
+            if ($kind -eq 'TankSession') {
+                if ($job.Key -ceq [string]$script:TsaPreview.Checked) {
+                    $result = $items[-1]
+                    $script:TsaAvailable = $result.Available
+                    $script:TsaUpdateButton.Enabled = [bool]$result.Available
+                    $script:TsaReleaseUrl = $result.Url
+                    Write-TsaStatus $(if ($result.Available) { 'Доступна версия TankSession ' + $result.Available + '. Нажмите «Скачать и обновить».' } else { 'TankSession: более новой версии в выбранном канале нет.' })
+                }
+            } elseif ($kind -eq 'OpenWG' -or $job.Key -ceq ($script:TsaListedGame + '|' + $script:TsaBackupDays.Value)) {
+                Write-TsaStatus $items[-1].Message
+            }
+        } catch { Write-TsaStatus ($kind + ' — ' + $_.Exception.Message) }
+        finally { $job.Pipe.Dispose(); $script:TsaWorkers.Remove($kind) }
+        if ($job.Repeat) { Start-TsaWorker $kind }
+    }
+}
+
+function Start-TsaChecks {
+    $script:TsaAvailable = $null
+    $script:TsaUpdateButton.Enabled = $false
+    Write-TsaStatus 'Проверяю выпуски TankSession и OpenWG в фоне…'
+    Start-TsaWorker TankSession
+    Start-TsaWorker OpenWG
+}
+
+function Invoke-TsaPreparation {
+    $game = Get-TankSessionGameRoot $script:TsaPath.Text
+    $client = $script:TsaVersion.Text
+    $remote = $script:TsaAvailable
+    $plan = Get-TankSessionPreparation $game $client $script:TsaBundle $remote $script:TsaPrepareF8.Checked
+    if (-not $plan.Steps.Count) { Write-TsaStatus $plan.Diagnosis.Message; return }
+    $lines = @("Игра: $game", "Клиент: $client") + @($plan.Steps)
+    if ($script:TsaPrepareF8.Checked -and -not ($plan.Loader -or $plan.Diagnosis.Gameface.Verified)) { $lines += $plan.Diagnosis.Gameface.Message }
+    if ([Windows.Forms.MessageBox]::Show($script:TsaForm, ($lines -join [Environment]::NewLine), 'Подготовить клиент?', 'YesNo', 'Question') -ne 'Yes') { return }
+    $progressAction = (Get-Item Function:Update-TsaDownloadProgress).ScriptBlock
+    if ($plan.Install) {
+        if ($remote) {
+            $result = Install-TankSessionUpdate $PSScriptRoot $ManagerRoot $game $client $remote $script:TsaPreview.Checked $progressAction $plan.ClientSelection
+            $script:TsaRestart = [PSCustomObject]@{ Restart = $true; Version = $result.Version; Game = $game; Client = $client; IncludePreview = $script:TsaPreview.Checked }
+        } else {
+            $before = {
+                param($manifest, $destination, $state)
+                $null = Get-TankSessionClientSelection $state.Game $state.Client $state.Selection
+                Assert-TankSessionNoDowngrade $manifest $destination $true
+            }
+            $context = @{ Game = $game; Client = $client; Selection = $plan.ClientSelection }
+            $result = Install-TankSessionBundle $PSScriptRoot $game $client $false $before $null $context
+        }
+        Write-TsaStatus ('Установлена версия ' + $result.Version + '.')
+        if ($result.HistoryBackup) { Write-TsaStatus ('Копия данных: ' + $result.HistoryBackup) }
+        if ($result.Backup) { Write-TsaStatus ('Прежний пакет: ' + $result.Backup) }
+    }
+    try {
+        if ($plan.Loader) { Write-TsaStatus (Install-TankSessionOpenWG $game $client $progressAction $plan.ClientSelection).Message }
+        if ($plan.Enable) { Write-TsaStatus (Enable-TankSessionF8 $game $client $plan.ClientSelection).Message }
+    } catch {
+        if ($script:TsaRestart) {
+            $null = [Windows.Forms.MessageBox]::Show($script:TsaForm, ('TankSession обновлён. Подготовка F8 остановлена: ' + $_.Exception.Message), 'Подготовка клиента', 'OK', 'Warning')
+        }
+        throw
+    }
+    if ($script:TsaPrepareF8.Checked -and -not $script:TsaRestart) { Write-TsaStatus (Get-TankSessionF8Diagnosis $game $client $script:TsaBundle).Message }
 }
 
 Add-TsaLabel ('TankSession Analytics ' + $script:TsaBundle.version) $true
@@ -148,7 +281,7 @@ Add-TsaLabel ('Клиент: ' + (@($script:TsaBundle.client_versions) -join ', 
 
 $row = New-TsaRow
 $script:TsaPath = New-Object Windows.Forms.ComboBox
-$script:TsaPath.Text = $(if ($SelectedGame) { $SelectedGame } else { Read-TankSessionSavedGame })
+$script:TsaPath.Text = $(if ($SelectedGame) { $SelectedGame } else { $script:TsaPreferences.Game })
 $script:TsaPath.Width = 400; $script:TsaPath.AccessibleName = 'Папка игры'
 $row.Controls.Add($script:TsaPath)
 Add-TsaButton $row 'Выбрать папку…' {
@@ -183,21 +316,18 @@ Add-TsaButton $row 'Проверить' {
         Write-TsaStatus ('Пакет, контрольные суммы и папка клиента проверены. ' + $result.Gameface.Message)
     }
 }
-Add-TsaButton $row 'Установить / обновить' {
-    Invoke-TsaAction {
-        $result = Install-TankSessionBundle $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text
-        Write-TsaStatus ('Установлена версия ' + $result.Version + '. История и настройки сохранены.' +
-            $(if ($result.HistoryBackup) { "`r`nКопия данных: " + $result.HistoryBackup }) +
-            $(if ($result.Backup) { "`r`nПрежний пакет: " + $result.Backup }) + [Environment]::NewLine + $result.Gameface.Message)
-        Refresh-TsaBackups
-    }
+$script:TsaPrepareF8 = New-Object Windows.Forms.CheckBox
+$script:TsaPrepareF8.AutoSize = $true; $script:TsaPrepareF8.Text = 'Подготовить F8'; $script:TsaPrepareF8.Checked = $true
+$row.Controls.Add($script:TsaPrepareF8)
+Add-TsaButton $row 'Подготовить / обновить' { Invoke-TsaAction { Invoke-TsaPreparation } }
+Add-TsaButton $row 'Диагностика F8' {
+    Invoke-TsaAction { Write-TsaStatus (Get-TankSessionF8Diagnosis $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBundle).Message }
 }
 Add-TsaButton $row 'Удалить мод' {
     if ([Windows.Forms.MessageBox]::Show($script:TsaForm, 'Удалить пакеты TankSession из выбранной версии игры? История, настройки и резервные копии сохранятся.', 'Удаление мода', 'YesNo', 'Question') -ne 'Yes') { return }
     Invoke-TsaAction {
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text
         Write-TsaStatus ('Удалены пакеты: ' + $result.Count + '. Копия: ' + $result.Backup)
-        Refresh-TsaBackups
     }
 }
 
@@ -218,12 +348,13 @@ Add-TsaButton $row 'Вернуть пакет' {
         if ($script:TsaBackups.SelectedIndex -lt 0) { throw 'Выберите резервную копию пакета.' }
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBackups.Text
         Write-TsaStatus ('Предыдущий пакет восстановлен. Заменённый пакет сохранён: ' + $result.Backup)
-        Refresh-TsaBackups
     }
 }
 $script:TsaPath.Add_SelectedIndexChanged({ Refresh-TsaGame })
 $script:TsaPath.Add_Validated({ Refresh-TsaGame })
-$script:TsaVersion.Add_SelectedIndexChanged({ Refresh-TsaClientStatus; Refresh-TsaBackups })
+$script:TsaVersion.Add_SelectedIndexChanged({
+    if (-not $script:TsaChangingGame) { Refresh-TsaClientStatus; Refresh-TsaBackups; Save-TsaPreferences }
+})
 
 Add-TsaLabel 'История всех локальных аккаунтов и настройки: экспорт создаёт ZIP-снимок. Импорт заменяет файлы из снимка, предварительно сохраняя текущие данные. Архив содержит локальные ID; храните его как личный файл.'
 $row = New-TsaRow
@@ -254,37 +385,60 @@ Add-TsaButton $row 'Импортировать снимок…' {
     }
     $dialog.Dispose()
 }
-Add-TsaButton $row 'Обновить список копий' { Invoke-TsaAction { Refresh-TsaBackups } }
+Add-TsaButton $row 'Обновить список копий' { Invoke-TsaAction { Write-TsaStatus 'Список копий обновлён.' } }
+
+$row = New-TsaRow
+foreach ($field in @('BackupDays', 'Retain')) {
+    $label = New-Object Windows.Forms.Label
+    $label.AutoSize = $true
+    $label.Text = if ($field -eq 'BackupDays') { 'Автокопия при открытии, каждые N дней (0 — выкл.)' } else { 'Копий оставить' }
+    $row.Controls.Add($label)
+    $number = New-Object Windows.Forms.NumericUpDown
+    $number.Width = 55
+    $number.AccessibleName = $label.Text
+    if ($field -eq 'BackupDays') { $number.Maximum = 365; $script:TsaBackupDays = $number }
+    else { $number.Minimum = 1; $number.Maximum = 100; $script:TsaRetain = $number }
+    $number.Value = $script:TsaPreferences.$field
+    $row.Controls.Add($number)
+}
+$script:TsaBackupDays.Add_ValueChanged({ Save-TsaPreferences })
+$script:TsaRetain.Add_ValueChanged({ Save-TsaPreferences })
+Add-TsaButton $row 'Очистить старые автокопии…' {
+    Invoke-TsaAction {
+        $game = Get-TankSessionGameRoot $script:TsaPath.Text
+        $keep = [int]$script:TsaRetain.Value
+        $paths = @(Get-TankSessionPruneCandidates $game $keep)
+        if (-not $paths.Count) { Write-TsaStatus 'Старых автокопий для очистки нет.'; return }
+        $preview = ('Будут удалены старые автокопии (' + $paths.Count + '):' + [Environment]::NewLine + ($paths -join [Environment]::NewLine))
+        Write-TsaStatus $preview
+        if ([Windows.Forms.MessageBox]::Show($script:TsaForm, $preview, 'Очистить старые автокопии?', 'YesNo', 'Warning') -eq 'Yes') {
+            Remove-TankSessionPruneCandidates $game $keep $paths
+            Write-TsaStatus ('Удалено автокопий: ' + $paths.Count + '.')
+        }
+    }
+}
+Add-TsaButton $row 'Ярлык на рабочем столе' {
+    Invoke-TsaAction { Write-TsaStatus ('Ярлык менеджера: ' + (New-TankSessionDesktopShortcut $ManagerRoot)) }
+}
 
 $row = New-TsaRow
 $script:TsaPreview = New-Object Windows.Forms.CheckBox
 $script:TsaPreview.Text = 'Учитывать предварительные версии'; $script:TsaPreview.AutoSize = $true
-$script:TsaPreview.Checked = $(if ($null -ne $IncludePreview) { [bool]$IncludePreview } else { $script:TsaBundle.channel -eq 'prerelease' })
+$script:TsaPreview.Checked = $(if ($null -ne $IncludePreview) { [bool]$IncludePreview } elseif ($null -ne $script:TsaPreferences.IncludePreview) { $script:TsaPreferences.IncludePreview } else { $script:TsaBundle.channel -eq 'prerelease' })
 $script:TsaPreview.Add_CheckedChanged({
     $script:TsaAvailable = $null
     if ($null -ne $script:TsaUpdateButton) { $script:TsaUpdateButton.Enabled = $false }
+    Save-TsaPreferences
+    if ($script:TsaAutoCheck.Checked) { Start-TsaChecks }
 })
 $row.Controls.Add($script:TsaPreview)
-Add-TsaButton $row 'Проверить обновления' {
-    Invoke-TsaAction {
-        Write-TsaStatus 'Проверяю опубликованные выпуски на GitHub…'
-        $script:TsaAvailable = $null
-        $result = Get-TankSessionUpdate $script:TsaBundle.version $script:TsaPreview.Checked ${function:Update-TsaDownloadProgress}
-        $script:TsaAvailable = $result.Available
-        $script:TsaReleaseUrl = $result.Url
-        Write-TsaStatus $(if ($result.Available) { 'Доступна версия ' + $result.Available + '. Нажмите «Скачать и обновить». Совместимость с выбранным клиентом будет проверена до установки.' } else { 'Более новая версия в выбранном канале не найдена.' })
-    }
-}
-Add-TsaButton $row 'Скачать и обновить' {
-    Invoke-TsaAction {
-        if (-not $script:TsaAvailable) { throw 'Сначала проверьте обновления.' }
-        $result = Install-TankSessionUpdate $PSScriptRoot $ManagerRoot $script:TsaPath.Text $script:TsaVersion.Text $script:TsaAvailable $script:TsaPreview.Checked ${function:Update-TsaDownloadProgress}
-        Write-TsaStatus ('Обновлено до ' + $result.Version + '. История и настройки сохранены.' +
-            $(if ($result.HistoryBackup) { [Environment]::NewLine + 'Копия данных: ' + $result.HistoryBackup }) +
-            $(if ($result.Backup) { [Environment]::NewLine + 'Прежний пакет: ' + $result.Backup }))
-        $script:TsaRestart = [PSCustomObject]@{ Restart = $true; Version = $result.Version; Game = $script:TsaPath.Text; Client = $script:TsaVersion.Text; IncludePreview = $script:TsaPreview.Checked }
-    }
-}
+$script:TsaAutoCheck = New-Object Windows.Forms.CheckBox
+$script:TsaAutoCheck.AutoSize = $true; $script:TsaAutoCheck.Text = 'Проверять при открытии'
+$script:TsaAutoCheck.Checked = $script:TsaPreferences.AutoCheck
+$script:TsaAutoCheck.Add_CheckedChanged({ Save-TsaPreferences; if ($script:TsaAutoCheck.Checked) { Start-TsaChecks } })
+$row.Controls.Add($script:TsaAutoCheck)
+Add-TsaButton $row 'Проверить обновления' { Start-TsaChecks }
+Add-TsaButton $row 'Скачать и обновить' { Invoke-TsaAction { Invoke-TsaPreparation } }
 $script:TsaUpdateButton = $script:TsaButtons[-1]
 $script:TsaUpdateButton.Enabled = $false
 Add-TsaButton $row 'Страница выпуска' { Start-Process $script:TsaReleaseUrl }
@@ -304,14 +458,35 @@ $script:TsaStatus.ScrollBars = 'Vertical'; $script:TsaStatus.Dock = 'Fill'
 $script:TsaStatus.MinimumSize = New-Object Drawing.Size 680, 120
 $script:TsaStatus.AccessibleName = 'Результаты операций'
 $layout.Controls.Add($script:TsaStatus)
-Write-TsaStatus 'Укажите папку игры или нажмите «Найти игру». «Проверить обновления» ищет выпуск; «Скачать и обновить» загружает его, проверяет и обновляет мод вместе с менеджером.'
-
+Write-TsaStatus '«Подготовить / обновить» покажет изменения для выбранного клиента и запросит подтверждение. «Диагностика F8» покажет пакет, загрузчик, настройки и результат последнего запуска игры.'
+if (-not $script:TsaPath.Text -and -not $SmokeTest) {
+    $found = @(Find-TankSessionGames)
+    foreach ($path in $found) { $null = $script:TsaPath.Items.Add($path) }
+    if ($found.Count -eq 1) { $script:TsaPath.Text = $found[0] }
+    elseif ($found.Count -gt 1) { Write-TsaStatus 'Найдено несколько установок. Выберите игру из списка.' }
+}
 Refresh-TsaGame $SelectedClient
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 300
+$timer.Add_Tick({ Receive-TsaWorkers })
+$script:TsaForm.Add_Activated({ if ($script:TsaShown -and -not $script:TsaBusy) { Refresh-TsaClientStatus } })
+$script:TsaForm.Add_Shown({
+    $script:TsaShown = $true
+    $timer.Start()
+    if ($script:TsaAutoCheck.Checked) { Start-TsaChecks }
+    Start-TsaWorker Backup
+})
 if ($StartupNotice) { Write-TsaStatus $StartupNotice }
 
 if ($SmokeTest) {
     [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-    [PSCustomObject]@{ Title = $script:TsaForm.Text; Buttons = $script:TsaButtons.Count; Client = $script:TsaVersion.Text; Version = $script:TsaBundle.version; Game = $script:TsaPath.Text; ManagerRoot = $ManagerRoot; IncludePreview = $script:TsaPreview.Checked; ClientStatus = $script:TsaDependency.Text; Status = 'constructed' } | ConvertTo-Json -Compress
+    [PSCustomObject]@{ Title = $script:TsaForm.Text; Buttons = $script:TsaButtons.Count; Client = $script:TsaVersion.Text; Version = $script:TsaBundle.version; Game = $script:TsaPath.Text; ManagerRoot = $ManagerRoot; IncludePreview = $script:TsaPreview.Checked; ClientStatus = $script:TsaDependency.Text; Detection = $script:TsaDetection.State; AutoCheck = $script:TsaAutoCheck.Checked; BackupDays = $script:TsaBackupDays.Value; Retain = $script:TsaRetain.Value; Status = 'constructed' } | ConvertTo-Json -Compress
 } else { $null = $script:TsaForm.ShowDialog() }
+$timer.Dispose()
+foreach ($job in $script:TsaWorkers.Values) {
+    # Allow an in-flight snapshot to finish; network requests can be cancelled.
+    if ($job -ne $script:TsaWorkers['Backup']) { $null = $job.Pipe.BeginStop($null, $null) }
+    try { $null = $job.Pipe.EndInvoke($job.Handle) } catch { } finally { $job.Pipe.Dispose() }
+}
 $script:TsaForm.Dispose()
 if ($null -ne $script:TsaRestart) { $script:TsaRestart }

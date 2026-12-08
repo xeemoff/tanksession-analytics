@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# Commands used by both the graphical manager and Windows CI. No automatic network calls.
+# Commands used by both the graphical manager and Windows CI.
 . (Join-Path $PSScriptRoot 'Install-TankSession.ps1')
 
 function Find-TankSessionGames([string[]]$Candidates = @()) {
@@ -42,6 +42,118 @@ function Get-TankSessionClientVersions([string]$GameRoot) {
     } | Sort-Object { [Version]$_.Name } -Descending | Select-Object -ExpandProperty Name
 }
 
+function Get-TankSessionActiveClient([string]$GameRoot, [string[]]$Versions) {
+    $game = Get-TankSessionGameRoot $GameRoot
+    $declared = @()
+    $versionPattern = '([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)'
+    foreach ($name in @('paths.xml', 'version.xml')) {
+        $file = Join-Path $game $name
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            Assert-TankSessionRegularPath $file
+            $settings = New-Object Xml.XmlReaderSettings
+            $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+            $settings.XmlResolver = $null
+            $settings.MaxCharactersInDocument = 2097152
+            $settings.CloseInput = $true
+            $stream = [IO.File]::OpenRead($file)
+            try { $reader = [Xml.XmlReader]::Create($stream, $settings) } catch { $stream.Dispose(); throw }
+            try {
+                $xml = New-Object Xml.XmlDocument
+                $xml.XmlResolver = $null
+                $xml.Load($reader)
+            } finally { $reader.Dispose() }
+            if ($name -eq 'paths.xml') {
+                foreach ($node in $xml.SelectNodes('//*[local-name()="Path" or local-name()="path"][not(*)]')) {
+                    $entry = $node.get_InnerText().Trim().Replace('\', '/')
+                    if ($entry -match ('^(?:\./)?(?:res_mods|mods)/' + $versionPattern + '/?$')) { $declared += $Matches[1] }
+                }
+            } else {
+                foreach ($node in $xml.SelectNodes('/version[not(*)] | /*/version[not(*)]')) {
+                    if ($node.get_InnerText().Trim() -match ('^(?:v\.?\s*)?' + $versionPattern + '(?:\s*#\s*[0-9]+)?$')) { $declared += $Matches[1] }
+                }
+            }
+        } catch {
+            return [PSCustomObject]@{ State = 'unreadable'; Version = ''; Message = "Не удалось прочитать $name. Выберите версию клиента вручную." }
+        }
+    }
+    $unique = @($declared | Sort-Object -Unique)
+    if ($unique.Count -gt 1) {
+        return [PSCustomObject]@{ State = 'conflict'; Version = ''; Message = 'В файлах игры указаны разные версии клиента. Уточните версию в игре и выберите её вручную.' }
+    }
+    if ($unique.Count -eq 1) {
+        if ($Versions -ccontains $unique[0]) {
+            return [PSCustomObject]@{ State = 'detected'; Version = $unique[0]; Message = ('Файлы игры указывают на клиент ' + $unique[0] + '.') }
+        }
+        return [PSCustomObject]@{ State = 'absent'; Version = ''; Message = ('В файлах игры указан клиент ' + $unique[0] + ', но его папка mods отсутствует. Проверьте установку игры.') }
+    }
+    $message = if ($Versions.Count -gt 1) { 'В папке mods несколько версий. Выберите версию из игры.' } else { 'Выберите версию клиента из игры.' }
+    return [PSCustomObject]@{ State = 'unknown'; Version = ''; Message = $message }
+}
+
+function Read-TankSessionPreferences {
+    $prefs = [ordered]@{ Game = ''; Client = ''; Folders = ''; IncludePreview = $null; AutoCheck = $true; BackupDays = 7; Retain = 5 }
+    try {
+        $file = Join-Path (Join-Path $env:LOCALAPPDATA 'TankSession Analytics') 'manager-preferences.json'
+        if ([IO.File]::Exists($file)) {
+            Assert-TankSessionRegularPath $file
+            if ((Get-Item -LiteralPath $file).Length -gt 32768) { throw 'Некорректный размер настроек.' }
+            $saved = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+            foreach ($key in @('Game', 'Client', 'Folders')) { if ($saved.PSObject.Properties[$key] -and $saved.$key -is [string]) { $prefs[$key] = $saved.$key } }
+            foreach ($key in @('IncludePreview', 'AutoCheck')) { if ($saved.PSObject.Properties[$key] -and $saved.$key -is [bool]) { $prefs[$key] = $saved.$key } }
+            foreach ($key in @('BackupDays', 'Retain')) {
+                if ($saved.PSObject.Properties[$key] -and ($saved.$key -is [int] -or $saved.$key -is [long])) {
+                    $n = $saved.$key
+                    if (($key -eq 'BackupDays' -and $n -ge 0 -and $n -le 365) -or ($key -eq 'Retain' -and $n -ge 1 -and $n -le 100)) { $prefs[$key] = [int]$n }
+                }
+            }
+        }
+    } catch { }
+    if ($prefs.Game) {
+        try { $prefs.Game = Get-TankSessionGameRoot $prefs.Game }
+        catch { $prefs.Game = ''; $prefs.Client = ''; $prefs.Folders = '' }
+    }
+    if (-not $prefs.Game) { $prefs.Game = Read-TankSessionSavedGame }
+    return [PSCustomObject]$prefs
+}
+
+function Select-TankSessionClient($Detected, [string[]]$Versions, [string]$Game, $Preferences, [string]$Explicit = '') {
+    if ($Detected.Version) { return $Detected.Version }
+    if ($Explicit -and $Versions -ccontains $Explicit) { return $Explicit }
+    if ($Detected.State -eq 'unknown' -and $Game -eq $Preferences.Game -and
+            ($Versions -join ',') -ceq $Preferences.Folders -and $Versions -ccontains $Preferences.Client) { return $Preferences.Client }
+    return ''
+}
+
+function Get-TankSessionClientSelection([string]$GameRoot, [string]$ClientVersion, [string]$ExpectedSignature = '') {
+    $folders = @(Get-TankSessionClientVersions $GameRoot)
+    $active = Get-TankSessionActiveClient $GameRoot $folders
+    if ($active.State -eq 'absent' -or ($active.Version -and $active.Version -cne $ClientVersion)) { throw $active.Message }
+    if ($folders -cnotcontains $ClientVersion) { throw 'Выберите существующую папку версии клиента.' }
+    $signature = @($active.State, $active.Version, $ClientVersion, ($folders -join ',')) -join '|'
+    if ($ExpectedSignature -and $signature -cne $ExpectedSignature) { throw 'Сведения о версии или папки клиента изменились. Проверьте выбранную версию заново.' }
+    return $signature
+}
+
+function Get-TankSessionPreparation([string]$GameRoot, [string]$Client, $Bundle, [string]$Update, [bool]$PrepareF8) {
+    $selection = Get-TankSessionClientSelection $GameRoot $Client
+    $destination = Get-TankSessionClientFolder $GameRoot $Client
+    $diag = Get-TankSessionF8Diagnosis $GameRoot $Client $Bundle
+    $target = if ($Update) { $Update } else { $Bundle.version }
+    if (-not $Update -and @($Bundle.client_versions) -cnotcontains $Client) { throw 'Пакет не поддерживает выбранный клиент. Проверьте обновления.' }
+    # A digest for a remote release becomes available only after download.
+    # The updater repeats the strict digest/downgrade check under the install lock.
+    Assert-TankSessionNoDowngrade ([PSCustomObject]@{version=$target}) $destination $true
+    $install = [bool]($Update -or -not $diag.PackageMatches)
+    $loader = $PrepareF8 -and $diag.Gameface.CanInstall
+    $enable = $PrepareF8 -and $diag.CanEnable -and ($loader -or $diag.Gameface.Verified)
+    $steps = @()
+    if ($install) { $steps += "Установить TankSession $target в mods\$Client и сохранить копию прежних данных при замене." }
+    if ($loader) { $steps += 'Установить проверенный OpenWG Gameface из локальной копии или официального выпуска.' }
+    if ($enable) { $steps += 'Включить окно F8 в конфигурации этой игры.' }
+    return [PSCustomObject]@{ Install = $install; Loader = $loader; Enable = $enable; Steps = $steps; Diagnosis = $diag; ClientSelection = $selection }
+}
+
 function Read-TankSessionSavedGame {
     if (-not $env:LOCALAPPDATA) { return '' }
     $state = Join-Path (Join-Path $env:LOCALAPPDATA 'TankSession Analytics') 'manager-game.txt'
@@ -56,20 +168,27 @@ function Read-TankSessionSavedGame {
 }
 
 function Save-TankSessionGame([string]$GameRoot) {
-    $path = Get-TankSessionGameRoot $GameRoot
+    Write-TankSessionManagerState 'manager-game.txt' (Get-TankSessionGameRoot $GameRoot)
+}
+
+function Save-TankSessionPreferences($Preferences) {
+    Write-TankSessionManagerState 'manager-preferences.json' ($Preferences | ConvertTo-Json -Compress)
+}
+
+function Write-TankSessionManagerState([ValidateSet('manager-game.txt','manager-preferences.json')][string]$Name, [string]$Value) {
     if (-not $env:LOCALAPPDATA) { throw 'Не найдена папка локальных настроек Windows.' }
     Assert-TankSessionRegularPath $env:LOCALAPPDATA
     $folder = Join-Path $env:LOCALAPPDATA 'TankSession Analytics'
     $null = [IO.Directory]::CreateDirectory($folder)
     Assert-TankSessionRegularPath $folder
-    $state = Join-Path $folder 'manager-game.txt'
+    $state = Join-Path $folder $Name
     if (Test-Path -LiteralPath $state) {
         Assert-TankSessionRegularPath $state
-        if ((Get-Item -LiteralPath $state).Length -le 32768 -and [IO.File]::ReadAllText($state) -ceq $path) { return }
+        if ((Get-Item -LiteralPath $state).Length -le 32768 -and [IO.File]::ReadAllText($state) -ceq $Value) { return }
     }
     $temporary = Join-Path $folder ([Guid]::NewGuid().ToString('N') + '.tmp')
     try {
-        [IO.File]::WriteAllText($temporary, $path)
+        [IO.File]::WriteAllText($temporary, $Value)
         if ([IO.File]::Exists($state)) { [IO.File]::Replace($temporary, $state, [NullString]::Value) }
         else { [IO.File]::Move($temporary, $state) }
     } finally { [IO.File]::Delete($temporary) }

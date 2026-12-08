@@ -34,10 +34,13 @@ test('the chart preserves gaps instead of connecting unknown damage', () => {
 test('single zero damage and unknown damage are visually distinct', () => {
   const html = renderToStaticMarkup(<DamageBars points={[
     { battle: 1, damage: 0, outcome: 'loss' },
-    { battle: 2, damage: null, outcome: 'unknown' }
+    { battle: 2, damage: null, outcome: 'draw' },
+    { battle: 3, damage: 900, outcome: 'unknown' }
   ]} />);
   assert(html.includes('height:2px'));
-  assert(html.includes('damage-unknown'));
+  assert.match(html, /class="damage-missing result-draw">—<\/span>/);
+  assert(html.includes('Бой 2 · урон неизвестен · Ничья'));
+  assert(html.includes('Бой 3 · 900 урона · Неизвестно'));
   assert(html.includes('0 урона'));
   assert(html.includes('урон неизвестен'));
   assert(html.includes('Поражение'));

@@ -1,8 +1,7 @@
 ﻿#requires -Version 5.1
 <#
-TankSession Analytics offline installer. Run from the extracted Windows ZIP.
-Only this project's .mtmod files inside one explicitly selected version are
-replaced. Account journals, settings and unrelated mods are never modified.
+TankSession Analytics installer. Run from the extracted Windows ZIP. Package
+installation and the manager's optional OpenWG / F8 repairs are separate actions.
 #>
 [CmdletBinding()]
 param(
@@ -14,6 +13,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Runtime.Serialization
 
 function Get-TankSessionHash([string]$Path) {
     # Windows PowerShell launched through another runtime can inherit a
@@ -213,23 +213,284 @@ function Get-TankSessionDestination([string]$Path, [string]$Version, $Manifest) 
     return $destination
 }
 
+function Get-TankSessionOpenWGPin {
+    # Reviewed Lesta artifact. New tags are advisory until their bytes and client compatibility are checked.
+    return [PSCustomObject]@{
+        Client = '1.47.0.0'; Version = '1.2.2'; Name = 'net.openwg.gameface_1.2.2.mtmod'
+        Length = 48445; Hash = '2bb65f28663e3ab34b5a1102a1bbd1f6e17a65e1f6a898a8645c4ab732b50184'
+        PackageUrl = 'https://gitlab.com/api/v4/projects/68695173/uploads/43577d5bab856523c1b7a6dcada27f23/net.openwg.gameface_1.2.2.mtmod'
+        ReleasesUrl = 'https://gitlab.com/api/v4/projects/68695173/releases?per_page=1'
+    }
+}
+
+function Get-TankSessionOpenWGRelease {
+    $pin = Get-TankSessionOpenWGPin
+    $temp = Join-Path ([IO.Path]::GetTempPath()) ('tanksession-openwg-' + [guid]::NewGuid().ToString('N') + '.json')
+    try {
+        Receive-TankSessionFile $pin.ReleasesUrl $temp 262144 $null 'Выпуски OpenWG' $true -OpenWG
+        $releases = @((Get-Content -LiteralPath $temp -Raw -Encoding UTF8 | ConvertFrom-Json))
+        if ($releases.Count -ne 1 -or $releases[0].tag_name -cnotmatch '^v([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})(?:-[a-zA-Z0-9.-]{1,24})?$') {
+            throw 'Не удалось распознать версию в ответе OpenWG.'
+        }
+        $version = $releases[0].tag_name.Substring(1)
+        $message = "Последний выпуск OpenWG: $version. Для клиента $($pin.Client) проверен $($pin.Version)."
+        return [PSCustomObject]@{ Version = $version; Message = $message }
+    } finally { [IO.File]::Delete($temp) }
+}
+
+function Test-TankSessionOpenWGFile($File, $Pin) {
+    return ($File -is [IO.FileInfo] -and $File.Name -ceq $Pin.Name -and
+        ($File.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and
+        $File.Length -eq $Pin.Length -and (Get-TankSessionHash $File.FullName) -ceq $Pin.Hash)
+}
+
 function Get-TankSessionGamefaceStatus([string]$Destination) {
-    $files = @(Get-ChildItem -LiteralPath $Destination -Filter 'net.openwg.gameface_*.mtmod' -File | Where-Object {
-        $_.Name -match '^net\.openwg\.gameface_[0-9]+(?:\.[0-9]+)+(?:-[0-9a-z.-]+)?\.mtmod$' -and
-        $_.Length -gt 0 -and ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
-    })
+    $pin = Get-TankSessionOpenWGPin
     $version = [IO.Path]::GetFileName($Destination)
+    $supported = $version -ceq $pin.Client
+    $files = @(Get-ChildItem -LiteralPath $Destination -Force -Filter 'net.openwg.gameface_*.mtmod')
+    $verified = $false
     if ($files.Count -eq 0) {
         $state = 'missing'
-        $message = "В mods\$version отсутствует OpenWG Gameface для окна F8. Откройте релизы OpenWG и установите загрузчик для «Мира танков», совместимый с $version. Сбор статистики доступен отдельно."
+        $message = "В mods\$version отсутствует OpenWG Gameface."
+        if ($supported) { $message += " Для F8 можно установить проверенный $($pin.Version)." }
+        else { $message += ' Подберите совместимый пакет для «Мира танков» у автора.' }
     } elseif ($files.Count -gt 1) {
         $state = 'multiple'
-        $message = "В mods\$version найдено несколько пакетов OpenWG Gameface. Проверьте, какая версия загрузчика подходит для $version, и оставьте один подходящий пакет."
+        $message = "В mods\$version найдено несколько пакетов OpenWG Gameface. Выберите совместимый пакет вручную."
     } else {
         $state = 'present'
-        $message = "В mods\$version найден файл $($files[0].Name). Работу окна F8 проверьте в ангаре при включённом experimental_gameface_ui."
+        $verified = $supported -and (Test-TankSessionOpenWGFile $files[0] $pin)
+        $message = "В mods\$version найден $($files[0].Name). "
+        if ($verified) { $message += 'Версия клиента и SHA-256 загрузчика сверены. Открытие F8 проверяется в ангаре.' }
+        else { $message += 'Совпадение с проверенной для этого клиента сборкой не подтверждено. Проверьте версию и файл.' }
     }
-    return [PSCustomObject]@{ State = $state; Message = $message }
+    return [PSCustomObject]@{ State = $state; Message = $message; Verified = $verified; CanInstall = ($supported -and $state -eq 'missing') }
+}
+
+function Open-TankSessionRepairLock([string]$GameRoot) {
+    Assert-TankSessionGameStopped
+    $path = Join-Path (Join-Path $GameRoot 'mods') '.tanksession-install.lock'
+    if (Test-Path -LiteralPath $path) { Assert-TankSessionRegularPath $path }
+    try { return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch { throw 'Другая операция TankSession уже работает или нет доступа к папке mods.' }
+}
+
+function Install-TankSessionOpenWG([string]$GameRoot, [string]$ClientVersion, [scriptblock]$Progress = $null, [string]$ClientSelection = '') {
+    $destination = Get-TankSessionClientFolder $GameRoot $ClientVersion
+    $pin = Get-TankSessionOpenWGPin
+    if ($ClientVersion -cne $pin.Client) { throw 'Для выбранного клиента нет проверенной версии OpenWG.' }
+    $lock = Open-TankSessionRepairLock $GameRoot
+    $staged = Join-Path $destination ('.openwg-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        if ($ClientSelection) { $null = Get-TankSessionClientSelection $GameRoot $ClientVersion $ClientSelection }
+        $status = Get-TankSessionGamefaceStatus $destination
+        if ($status.Verified) { return $status }
+        if (-not $status.CanInstall) { throw $status.Message }
+        $mods = (Get-Item -LiteralPath $destination).Parent
+        $found = $false
+        foreach ($dir in Get-ChildItem -LiteralPath $mods.FullName -Directory) {
+            if ($dir.Name -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' -or
+                ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $candidate = Join-Path $dir.FullName $pin.Name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                if (Test-TankSessionOpenWGFile (Get-Item -LiteralPath $candidate -Force) $pin) {
+                    [IO.File]::Copy($candidate, $staged, $false)
+                    $found = $true
+                    break
+                }
+            }
+        }
+        if (-not $found) { Receive-TankSessionFile $pin.PackageUrl $staged $pin.Length $Progress 'Загрузка OpenWG' $false -OpenWG }
+        if ((Get-Item -LiteralPath $staged -Force).Length -ne $pin.Length -or (Get-TankSessionHash $staged) -cne $pin.Hash) {
+            throw 'Проверка размера или SHA-256 OpenWG не прошла.'
+        }
+        Assert-TankSessionGameStopped
+        if ($ClientSelection) { $null = Get-TankSessionClientSelection $GameRoot $ClientVersion $ClientSelection }
+        $status = Get-TankSessionGamefaceStatus $destination
+        if (-not $status.CanInstall) { throw 'Содержимое папки OpenWG изменилось во время подготовки.' }
+        # Atomic no-overwrite on the same volume. Existing third-party packages are never removed.
+        [IO.File]::Move($staged, (Join-Path $destination $pin.Name))
+        return Get-TankSessionGamefaceStatus $destination
+    } finally {
+        try { [IO.File]::Delete($staged) } finally { $lock.Dispose() }
+    }
+}
+
+function Test-TankSessionSettingsJson([string]$Json) {
+    # The .NET JSON/XML reader accepts trailing commas and malformed numeric tokens.
+    # Check JSON syntax before using its lossless representation for the actual edit.
+    $pattern = '(?<string>"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")|(?<value>true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)|(?<punct>[\[\]{},:])|[ \n\r\t]+'
+    $shape = New-Object Text.StringBuilder
+    $offset = 0
+    foreach ($token in [regex]::Matches($Json, $pattern)) {
+        if ($token.Index -ne $offset) { return $false }
+        $offset += $token.Length
+        if ($token.Groups['string'].Success) { $null = $shape.Append('S') }
+        elseif ($token.Groups['value'].Success) { $null = $shape.Append('V') }
+        elseif ($token.Groups['punct'].Success) { $null = $shape.Append($token.Value) }
+    }
+    if ($offset -ne $Json.Length) { return $false }
+    $level = $shape.ToString()
+    if (-not $level.StartsWith('{')) { return $false }
+    # Collapse complete innermost objects / arrays. Only one root value can remain.
+    $container = '\{(?:S:[SV](?:,S:[SV])*)?\}|\[(?:[SV](?:,[SV])*)?\]'
+    while ($level.Length -gt 1) {
+        $next = [regex]::Replace($level, $container, 'V')
+        if ($level -ceq $next) { return $false }
+        $level = $next
+    }
+    return $level -ceq 'V'
+}
+
+function Read-TankSessionF8Setting([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return [PSCustomObject]@{ State = 'missing'; Document = $null; Hash = $null }
+    }
+    Assert-TankSessionRegularPath $Path
+    try {
+        $file = Get-Item -LiteralPath $Path -Force
+        if ($file -isnot [IO.FileInfo] -or $file.Length -gt 4096) { throw 'size' }
+        $raw = [IO.File]::ReadAllBytes($Path)
+        if ($raw.Length -gt 4096) { throw 'size' }
+        $utf8 = New-Object Text.UTF8Encoding $false, $true
+        $json = $utf8.GetString($raw)
+        if ($json.Length -gt 0 -and $json[0] -eq [char]0xFEFF) { $json = $json.Substring(1) }
+        if (-not (Test-TankSessionSettingsJson $json)) { throw 'json' }
+        # .NET's JSON/XML mapping preserves nested fields, numeric literals and ISO strings on PS 5.1 and 7.
+        $reader = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonReader($utf8.GetBytes($json), [Xml.XmlDictionaryReaderQuotas]::Max)
+        try {
+            $doc = New-Object Xml.XmlDocument
+            $doc.XmlResolver = $null
+            $doc.Load($reader)
+        } finally { $reader.Dispose() }
+        $nodes = $doc.SelectNodes('/root/experimental_gameface_ui')
+        if ($nodes.Count -gt 1 -or ($nodes.Count -eq 1 -and $nodes[0].GetAttribute('type') -cne 'boolean')) { throw 'type' }
+        $enabled = $nodes.Count -eq 1 -and $nodes[0].get_InnerText() -ceq 'true'
+        $hasher = [Security.Cryptography.SHA256]::Create()
+        try { $hash = [BitConverter]::ToString($hasher.ComputeHash($raw)).Replace('-','').ToLowerInvariant() }
+        finally { $hasher.Dispose() }
+        return [PSCustomObject]@{ State = $(if ($enabled) { 'on' } else { 'off' }); Document = $doc; Hash = $hash }
+    } catch { return [PSCustomObject]@{ State = 'invalid'; Document = $null; Hash = $null } }
+}
+
+function Enable-TankSessionF8([string]$GameRoot, [string]$ClientVersion = '', [string]$ClientSelection = '') {
+    $root = Get-TankSessionGameRoot $GameRoot
+    $lock = Open-TankSessionRepairLock $root
+    $staged = $null
+    try {
+        if ($ClientSelection) { $null = Get-TankSessionClientSelection $root $ClientVersion $ClientSelection }
+        $config = Get-TankSessionDataRoot $root
+        $path = Join-Path $config 'settings.json'
+        $setting = Read-TankSessionF8Setting $path
+        if ($setting.State -eq 'on') { return [PSCustomObject]@{ Message = 'F8 уже включена в settings.json.' } }
+        if ($setting.State -eq 'invalid') { throw 'Проверьте формат settings.json и размер до 4096 байт. Исправление остановлено.' }
+        $backup = $null
+        if ($setting.State -eq 'missing') {
+            $bytes = [Text.Encoding]::UTF8.GetBytes('{"experimental_gameface_ui":true}')
+        } else {
+            $doc = $setting.Document
+            $node = $doc.SelectSingleNode('/root/experimental_gameface_ui')
+            if ($null -eq $node) {
+                $node = $doc.CreateElement('experimental_gameface_ui')
+                $node.SetAttribute('type', 'boolean')
+                $null = $doc.get_DocumentElement().AppendChild($node)
+            }
+            $node.set_InnerText('true')
+            $buffer = New-Object IO.MemoryStream
+            try {
+                $writer = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonWriter($buffer, [Text.Encoding]::UTF8, $false)
+                try { $doc.WriteTo($writer); $writer.Flush() } finally { $writer.Dispose() }
+                $bytes = $buffer.ToArray()
+            } finally { $buffer.Dispose() }
+            if ($bytes.Length -gt 4096) { throw 'Файл с включённым F8 превышает ограничение игры в 4096 байт.' }
+            $backup = (New-TankSessionBackupPath $root 'data') + '.zip'
+            $null = Write-TankSessionHistorySnapshot $root $backup
+        }
+        Assert-TankSessionGameStopped
+        $null = [IO.Directory]::CreateDirectory($config)
+        Assert-TankSessionRegularPath $config
+        $staged = Join-Path $config ('.f8-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        [IO.File]::WriteAllBytes($staged, $bytes)
+        if ((Read-TankSessionF8Setting $staged).State -ne 'on') { throw 'Не удалось проверить новую настройку F8.' }
+        Assert-TankSessionGameStopped
+        if ($ClientSelection) { $null = Get-TankSessionClientSelection $root $ClientVersion $ClientSelection }
+        if ($null -eq $setting.Hash) { [IO.File]::Move($staged, $path) }
+        else {
+            Assert-TankSessionRegularPath $path
+            if ((Get-TankSessionHash $path) -cne $setting.Hash) { throw 'settings.json изменился во время операции.' }
+            [IO.File]::Replace($staged, $path, [NullString]::Value)
+        }
+        return [PSCustomObject]@{ Message = 'Окно F8 включено. Запустите игру и нажмите F8 в ангаре.'; Backup = $backup }
+    } finally {
+        try { if ($staged) { [IO.File]::Delete($staged) } } finally { $lock.Dispose() }
+    }
+}
+
+function Get-TankSessionF8Log([string]$GameRoot) {
+    $file = @('python.log', 'win64/python.log', 'win32/python.log') | ForEach-Object {
+        $path = Join-Path $GameRoot $_
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Assert-TankSessionRegularPath $path
+            Get-Item -LiteralPath $path
+        }
+    } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if (-not $file) { return 'Журнал python.log отсутствует.' }
+    $stream = [IO.File]::Open($file.FullName, 'Open', 'Read', [IO.FileShare]::ReadWrite)
+    try {
+        $offset = [Math]::Max(0L, $stream.Length - 262144L)
+        $null = $stream.Seek($offset, 'Begin')
+        $buffer = New-Object byte[] 262144
+        $count = 0
+        while ($count -lt $buffer.Length) {
+            $read = $stream.Read($buffer, $count, $buffer.Length - $count)
+            if ($read -eq 0) { break }
+            $count += $read
+        }
+    } finally { $stream.Dispose() }
+    $summary = 'Сообщения о запуске F8 в конце журнала отсутствуют.'
+    foreach ($line in [Text.Encoding]::UTF8.GetString($buffer, 0, $count).Split([char]10)) {
+        # Only fixed messages can leave the log. A later startup resets an earlier session's result.
+        switch -Regex ($line) {
+            '\[TankSession\] Started;' { $summary = 'Мод запустился. Подтверждение готовности F8 отсутствует.' }
+            '\[TankSession\] Gameface: hangar capability unavailable' { $summary = 'Клиент не предоставил событие ангара для открытия F8.' }
+            '\[TankSession\] Optional Gameface startup failed:' { $summary = 'Ошибка запуска окна F8.' }
+            '\[TankSession\] Startup failed:' { $summary = 'Ошибка запуска TankSession.' }
+            '\[TankSession\] Gameface: optional loader unavailable' { $summary = 'Мод сообщил, что загрузчик OpenWG недоступен.' }
+            '\[TankSession\] Gameface: window capability unavailable' { $summary = 'Загрузчик не смог зарегистрировать ресурсы окна.' }
+            '\[TankSession\] Gameface: experimental hangar window available on F8' { $summary = 'Мод зарегистрировал окно F8.' }
+            '\[TankSession\] Gameface: window could not be opened' { $summary = 'Мод сообщил об ошибке открытия окна F8.' }
+            '\[TankSession\] Gameface: snapshot delivery failed' { $summary = 'Не удалось передать данные в окно F8.' }
+        }
+    }
+    return ('Последний python.log (' + $file.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '): ' + $summary)
+}
+
+function Get-TankSessionF8Diagnosis([string]$GameRoot, [string]$ClientVersion, $Manifest) {
+    $destination = Get-TankSessionClientFolder $GameRoot $ClientVersion
+    $status = Get-TankSessionGamefaceStatus $destination
+    $package = @(Get-ChildItem -LiteralPath $destination -Force -Filter 'ru.tanksession.analytics_*.mtmod')
+    $matchesBundle = $false
+    if ($package.Count -eq 0) { $packageInfo = 'Пакет TankSession отсутствует. Установите мод.' }
+    elseif ($package.Count -gt 1) { $packageInfo = 'В выбранной папке несколько пакетов TankSession.' }
+    else {
+        Assert-TankSessionRegularPath $package[0].FullName
+        $hash = $(if ($package[0] -is [IO.FileInfo] -and $package[0].Length -le 16777216) { Get-TankSessionHash $package[0].FullName })
+        $matchesBundle = $package[0].Name -ceq $Manifest.package -and $ClientVersion -cin @($Manifest.client_versions) -and $hash -ceq $Manifest.sha256
+        $packageInfo = "Пакет: $($package[0].Name). SHA-256: $hash. " + $(if ($matchesBundle) { 'Совпадает с пакетом менеджера.' } else { 'Отличается от пакета менеджера.' })
+    }
+    $setting = Read-TankSessionF8Setting (Join-Path (Get-TankSessionDataRoot $GameRoot) 'settings.json')
+    $settingsInfo = switch ($setting.State) {
+        'on' { 'Окно F8 включено.' }
+        'off' { 'Окно F8 выключено в settings.json.' }
+        'missing' { 'settings.json отсутствует. Окно F8 по умолчанию выключено.' }
+        'invalid' { 'Проверьте формат settings.json и размер до 4096 байт.' }
+    }
+    try { $log = Get-TankSessionF8Log $GameRoot } catch { $log = 'Чтение последнего python.log недоступно.' }
+    return [PSCustomObject]@{
+        Message = (@($packageInfo, $status.Message, $settingsInfo, $log) -join [Environment]::NewLine)
+        Gameface = $status; PackageMatches = $matchesBundle; CanEnable = $setting.State -in @('off','missing')
+    }
 }
 
 function Install-TankSessionBundle([string]$Directory, [string]$Path, [string]$Version, [bool]$ValidateOnly = $false,
