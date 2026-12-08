@@ -1,13 +1,14 @@
 import { Button } from './Button';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { HistoryBattle, HistorySort, Selection, Snapshot } from './contracts';
-import { formatNumber, outcomeLabel, timeLabel } from './format';
+import { OutcomeLabel } from './OutcomeLabel';
+import { formatNumber, timeLabel } from './format';
 import { vehicleLabel } from './vehicleLabel';
 import { metadataLabel } from './VehicleCards';
 
 function BattleDetails({ battle, onBack }: { battle: HistoryBattle; onBack: () => void }) {
   const [tab, setTab] = useState<'battle' | 'economy'>('battle');
-  const item = (label: string, value: string, detail?: string) => <div className="detail-metric" key={label}><span>{label}</span><strong>{value}</strong>{detail && <small>{detail}</small>}</div>;
+  const item = (label: string, value: ReactNode, detail?: string) => <div className="detail-metric" key={label}><span>{label}</span><strong>{value}</strong>{detail && <small>{detail}</small>}</div>;
   return <section className="battle-detail" aria-label="Подробности боя">
     <div className="section-heading"><h2>{vehicleLabel(battle.vehicle, battle.vehicle_label) + ' · ' + timeLabel(battle.timestamp)}</h2><Button type="button" onClick={onBack}>К списку боёв</Button></div>
     <div className="insight-switch" role="group" aria-label="Показатели боя">
@@ -16,7 +17,7 @@ function BattleDetails({ battle, onBack }: { battle: HistoryBattle; onBack: () =
     </div>
     <div className="detail-grid">
       {tab === 'battle' ? <>
-        {item('Исход', outcomeLabel[battle.outcome || 'unknown'] || 'Неизвестно')}
+        {item('Исход', <OutcomeLabel outcome={battle.outcome} />)}
         {item('Урон', formatNumber(battle.damage))}
         {item('Карта', battle.map_label || battle.map || '—')}
         {item('Уничтожено', formatNumber(battle.kills ?? null))}
@@ -80,7 +81,7 @@ export function BattleHistory({ snapshot, onPage, onFilter, busy = false }: {
         {rows.map((battle, index) => <div role="row" className="history-row" key={battle.timestamp + ':' + index}>
           <span role="cell" className="col-time muted">{timeLabel(battle.timestamp)}</span>
           <span role="cell" className="col-vehicle" title={vehicleLabel(battle.vehicle, battle.vehicle_label)}>{vehicleLabel(battle.vehicle, battle.vehicle_label)}</span>
-          <span role="cell" className={'col-result result-' + (battle.outcome || 'unknown')}><span className="result-dot" />{outcomeLabel[battle.outcome || 'unknown'] || 'Неизвестно'}</span>
+          <span role="cell" className="col-result"><OutcomeLabel outcome={battle.outcome} /></span>
           <span role="cell" className="col-damage numeric">{formatNumber(battle.damage)}</span>
           <span role="cell" className="col-xp numeric muted">{formatNumber(battle.xp)}</span>
           <span role="cell" className="col-details"><Button type="button" className="detail-button" aria-label={'Подробности боя ' + (current * 5 + index + 1)} onClick={() => setDetails(battle)}>Открыть</Button></span>

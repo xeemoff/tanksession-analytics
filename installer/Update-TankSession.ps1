@@ -5,9 +5,15 @@ function Send-TankSessionProgress([scriptblock]$Progress, [string]$Stage, [long]
     if ($null -ne $Progress) { $null = & $Progress $Stage $Done $Total }
 }
 
-function Assert-TankSessionDownloadUri([Uri]$Uri, [bool]$Redirect = $false, [bool]$Api = $false) {
+function Assert-TankSessionDownloadUri([Uri]$Uri, [bool]$Redirect = $false, [bool]$Api = $false, [bool]$OpenWG = $false) {
     if (-not $Uri.IsAbsoluteUri -or $Uri.Scheme -cne 'https' -or $Uri.Port -ne 443 -or
         $Uri.UserInfo -or $Uri.Fragment) { throw 'Недопустимый адрес загрузки.' }
+    if ($OpenWG) {
+        $pin = Get-TankSessionOpenWGPin
+        $expected = $(if ($Api) { $pin.ReleasesUrl } else { $pin.PackageUrl })
+        if ($Redirect -or $Uri.OriginalString -cne $expected) { throw 'Недопустимый адрес OpenWG.' }
+        return
+    }
     if ($Api) {
         if ($Redirect -or $Uri.Host -cne 'api.github.com' -or
             $Uri.AbsolutePath -cnotmatch '^/repos/xeemoff/tanksession-analytics/releases(?:/tags/v[0-9A-Za-z.-]+)?$' -or
@@ -33,12 +39,12 @@ function Wait-TankSessionNetwork($Async, $Request, $Clock, [scriptblock]$Progres
 }
 
 function Receive-TankSessionFile([string]$Url, [string]$Destination, [long]$Limit,
-                                 [scriptblock]$Progress = $null, [string]$Stage = 'Загрузка', [bool]$Api = $false) {
+                                 [scriptblock]$Progress = $null, [string]$Stage = 'Загрузка', [bool]$Api = $false, [switch]$OpenWG) {
     if ($Limit -lt 1 -or $Limit -gt 33554432) { throw 'Недопустимый предел загрузки.' }
     Assert-TankSessionRegularPath ([IO.Path]::GetDirectoryName($Destination))
     if (Test-Path -LiteralPath $Destination) { throw 'Место загрузки уже занято.' }
     $uri = [Uri]$Url
-    Assert-TankSessionDownloadUri $uri $false $Api
+    Assert-TankSessionDownloadUri $uri $false $Api $OpenWG.IsPresent
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $output = $null; $request = $null; $response = $null; $inputStream = $null
@@ -48,7 +54,7 @@ function Receive-TankSessionFile([string]$Url, [string]$Destination, [long]$Limi
             $request.AllowAutoRedirect = $false; $request.Method = 'GET'
             $request.UserAgent = 'TankSession-Manager'; $request.Timeout = 15000; $request.ReadWriteTimeout = 15000
             $request.AutomaticDecompression = [Net.DecompressionMethods]::None
-            $request.Accept = $(if ($Api) { 'application/vnd.github+json' } else { 'application/octet-stream' })
+            $request.Accept = $(if ($Api -and $OpenWG) { 'application/json' } elseif ($Api) { 'application/vnd.github+json' } else { 'application/octet-stream' })
             $async = $request.BeginGetResponse($null, $null)
             try {
                 Wait-TankSessionNetwork $async $request $clock $Progress $Stage 0 0
@@ -56,7 +62,7 @@ function Receive-TankSessionFile([string]$Url, [string]$Destination, [long]$Limi
             } finally { $async.AsyncWaitHandle.Close() }
             $status = [int]$response.StatusCode
             if ($status -in @(301, 302, 303, 307, 308)) {
-                if ($Api -or $redirect -eq 4) { throw 'Неожиданное перенаправление сервиса выпусков.' }
+                if ($Api -or $OpenWG -or $redirect -eq 4) { throw 'Неожиданное перенаправление сервиса выпусков.' }
                 $next = New-Object Uri $uri, $response.Headers['Location']
                 Assert-TankSessionDownloadUri $next $true $false
                 $response.Close(); $response = $null; $uri = $next
@@ -86,7 +92,7 @@ function Receive-TankSessionFile([string]$Url, [string]$Destination, [long]$Limi
         throw 'Не удалось завершить загрузку.'
     } catch {
         if ($null -ne $request) { $request.Abort() }
-        throw ('Загрузка остановлена: ' + $(if ($_.Exception -is [Net.WebException]) { 'GitHub недоступен или соединение прервано.' } else { $_.Exception.Message }))
+        throw ('Загрузка остановлена: ' + $(if ($_.Exception -is [Net.WebException]) { 'Сервер выпуска недоступен или соединение прервано.' } else { $_.Exception.Message }))
     } finally {
         if ($null -ne $inputStream) { $inputStream.Dispose() }
         if ($null -ne $output) { $output.Dispose() }
@@ -259,7 +265,7 @@ function Set-TankSessionManagerPointer([string]$ManagerRoot, $Prepared) {
     } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue } }
 }
 
-function Assert-TankSessionNoDowngrade($Manifest, [string]$Destination) {
+function Assert-TankSessionNoDowngrade($Manifest, [string]$Destination, [bool]$AllowSameVersionRepair = $false) {
     $targetVersion = ConvertTo-TankSessionSemVer $Manifest.version
     foreach ($file in @(Get-ChildItem -LiteralPath $Destination -File)) {
         if ($file.Name -cmatch '^ru\.tanksession\.analytics_(.+)\.mtmod$') {
@@ -267,7 +273,7 @@ function Assert-TankSessionNoDowngrade($Manifest, [string]$Destination) {
             $installed = ConvertTo-TankSessionSemVer $Matches[1]
             $comparison = Compare-TankSessionSemVer $targetVersion $installed
             if ($comparison -lt 0) { throw 'В игре уже установлен более новый мод. Обновление не понижает версию.' }
-            if ($comparison -eq 0 -and (Get-TankSessionHash $file.FullName) -cne $Manifest.sha256) {
+            if (-not $AllowSameVersionRepair -and $comparison -eq 0 -and (Get-TankSessionHash $file.FullName) -cne $Manifest.sha256) {
                 throw 'В игре уже есть эта версия с другими байтами. Выполните проверку установленного пакета.'
             }
         }
@@ -275,12 +281,12 @@ function Assert-TankSessionNoDowngrade($Manifest, [string]$Destination) {
 }
 
 function Install-TankSessionUpdate([string]$Directory, [string]$ManagerRoot, [string]$GameRoot, [string]$ClientVersion,
-                                  [string]$Version, [bool]$IncludePrerelease, [scriptblock]$Progress = $null) {
+                                  [string]$Version, [bool]$IncludePrerelease, [scriptblock]$Progress = $null, [string]$ClientSelection = '') {
     $null = ConvertTo-TankSessionSemVer $Version
     $current = Read-TankSessionBundle $Directory
     # The selected folder may belong to a client newer than the running
     # manager. Only the downloaded and verified bundle declares update support.
-    $null = Get-TankSessionClientFolder $GameRoot $ClientVersion
+    $ClientSelection = Get-TankSessionClientSelection $GameRoot $ClientVersion $ClientSelection
     Assert-TankSessionGameStopped
     Assert-TankSessionRegularPath $ManagerRoot
     $root = (Get-Item -Force -LiteralPath $ManagerRoot).FullName
@@ -321,13 +327,14 @@ function Install-TankSessionUpdate([string]$Directory, [string]$ManagerRoot, [st
         $destination = Get-TankSessionDestination $GameRoot $ClientVersion $manifest
         Assert-TankSessionNoDowngrade $manifest $destination
         Send-TankSessionProgress $Progress 'Резервная копия и установка'
-        $context = [PSCustomObject]@{ Root = $root; Directory = $Directory; Prepared = $prepared }
+        $context = [PSCustomObject]@{ Root = $root; Directory = $Directory; Prepared = $prepared; Game = $GameRoot; Client = $ClientVersion; Selection = $ClientSelection }
         # Explicit callback state preserves the invoking script's function scope.
         # GetNewClosure would move helpers into an unrelated dynamic module.
         $before = {
             param($m, $d, $state)
             $live = Read-TankSessionManagerPointer $state.Root
             if ($null -ne $live -and $live.Directory -cne (Get-Item -Force -LiteralPath $state.Directory).FullName) { throw 'Менеджер уже обновлён другим процессом.' }
+            $null = Get-TankSessionClientSelection $state.Game $state.Client $state.Selection
             Assert-TankSessionNoDowngrade $m $d
         }
         $after = { param($m, $d, $state) Set-TankSessionManagerPointer $state.Root $state.Prepared }

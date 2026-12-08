@@ -129,3 +129,47 @@ test('HTTP writes use the command endpoint, JSON and an explicit same-origin req
     assert.equal(JSON.parse(calls[1].body!).action, 'export_csv'); dispose();
   } finally { globalThis.XMLHttpRequest = original; }
 });
+
+test('a read retains only appearance until an authoritative reply and clears it at session boundaries', () => {
+  const bridge = new FakeBridge();
+  const controller = new SnapshotController(bridge, () => {});
+  const appearance = { theme: 'light', density: 'compact', contrast: 'high', motion: 'reduced' } as const;
+  function themed(id: string) {
+    const value = releaseSnapshot(id);
+    Object.assign(value.workspace!.preferences, appearance, { vehicle: 'IS-7', tab: 'history' });
+    return value;
+  }
+  controller.start();
+  bridge.receive(themed('old'));
+  assert.equal(controller.state.phase, 'connecting');
+  bridge.ready();
+  bridge.receive(themed(bridge.requests[0].request_id));
+  controller.request();
+  assert.deepEqual(controller.state.appearance, appearance);
+  assert.equal(controller.state.snapshot, null);
+  const id = bridge.requests[1].request_id;
+  bridge.receive({ ...themed(id), status: 'account_unavailable', selection: { vehicle: 'IS-7', window: 30, history_query: 'old' } });
+  assert.deepEqual(controller.state.selection, { vehicle: '', window: 10 });
+  assert.equal(controller.state.appearance, undefined);
+
+  controller.request();
+  const last = bridge.requests[2].request_id;
+  bridge.receive(themed(last));
+  bridge.report(new Error('unavailable'));
+  bridge.receive(themed(last));
+  assert.equal(controller.state.phase, 'error');
+  assert.equal(controller.state.snapshot, null);
+  assert.equal(controller.state.appearance, undefined);
+  controller.dispose();
+
+  const next = new SnapshotController(bridge, () => {});
+  next.start(); bridge.ready();
+  bridge.receive(themed(last));
+  assert.equal(next.state.phase, 'loading');
+  assert.equal(next.state.appearance, undefined);
+  bridge.receive(themed(bridge.requests[3].request_id));
+  next.close();
+  assert.equal(next.state.appearance, undefined);
+  assert.equal(next.state.snapshot, null);
+  next.dispose();
+});

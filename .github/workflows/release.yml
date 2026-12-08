@@ -102,6 +102,10 @@ jobs:
           mod_id, version = project_metadata()
           package = Path('candidate') / (mod_id + '_' + version + '.mtmod')
           bundle, info = build_release(package, tag=os.environ['RELEASE_TAG'])
+          if info['channel'] == 'prerelease':
+              tested = Path('candidate') / bundle.name
+              if not tested.is_file() or hashlib.sha256(tested.read_bytes()).hexdigest() != info['archive_sha256']:
+                  raise SystemExit('Windows release bytes differ from the candidate tested with the published manager')
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
               env.write('RELEASE_VERSION=' + version + '\n')
               env.write('RELEASE_CHANNEL=' + info['channel'] + '\n')

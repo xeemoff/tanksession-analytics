@@ -6,6 +6,7 @@ import { SnapshotController, ViewState } from './controller';
 import { CoachCard } from './Coach';
 import { vehicleLabel } from './vehicleLabel';
 import { PanelSection } from './contracts';
+import { OutcomeLabel } from './OutcomeLabel';
 import { formatNumber, signed, timeLabel, outcomeLabel } from './format';
 import { VehiclePicker } from './VehiclePicker';
 import { SettingsView, OperationNotice } from './Workspace';
@@ -101,8 +102,9 @@ export function DamageBars({ points }: { points: BattlePoint[] }) {
   const active = points.find(point => point.battle === selected) || points[points.length - 1];
   const max = Math.max(1, ...points.map(point => point.damage === null ? 0 : point.damage));
   const known = points.some(point => point.damage !== null);
-  const description = (point: BattlePoint) => 'Бой ' + point.battle + ' · ' +
-    (point.damage === null ? 'урон неизвестен' : formatNumber(point.damage) + ' урона') + ' · ' + outcomeLabel[point.outcome];
+  const damageLabel = (point: BattlePoint) => 'Бой ' + point.battle + ' · ' +
+    (point.damage === null ? 'урон неизвестен' : formatNumber(point.damage) + ' урона');
+  const description = (point: BattlePoint) => damageLabel(point) + ' · ' + outcomeLabel[point.outcome];
   return <div className="damage-chart">
     <div className="chart-range"><span>{known ? formatNumber(Math.max(...points.map(point => point.damage || 0))) : '—'}</span><span>УРОН ЗА БОЙ</span></div>
     <div className="damage-bars" role="group" aria-label="Урон отдельных боёв">
@@ -114,14 +116,14 @@ export function DamageBars({ points }: { points: BattlePoint[] }) {
           buttons[(buttons.indexOf(event.currentTarget) + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length]?.focus();
         }}>
         <span className="damage-bar-area">
-          {point.damage === null ? <span className="damage-unknown">—</span> :
+          {point.damage === null ? <span className={'damage-missing result-' + point.outcome}>—</span> :
             <span className="damage-bar" style={{ height: Math.max(2, Math.round(point.damage / max * 126)) + 'px' }} />}
         </span>
         <span className="damage-bar-number">{points.length <= 12 ? String(point.battle) : ''}</span>
       </Button>)}
     </div>
     <div className="chart-axis"><span>{'Бой ' + points[0].battle}</span><span>{'Бой ' + points[points.length - 1].battle}</span></div>
-    <p className="damage-detail" data-testid="damage-detail">{description(active)}</p>
+    <p className="damage-detail" data-testid="damage-detail"><span>{damageLabel(active) + ' ·'}</span><OutcomeLabel outcome={active.outcome} /></p>
     <p className="trend-note">Цвет столбца — исход боя. Ноль показан короткой чертой, пропуск — тире. Нажмите на столбец для подробностей.</p>
   </div>;
 }
@@ -179,7 +181,7 @@ export function InsightsView({ snapshot }: { snapshot: Snapshot }) {
       <div className="history-row history-head" role="row"><span role="columnheader" className="insight-label">{group === 'days' ? 'Дата получения' : 'Техника'}</span><span role="columnheader">Бои</span><span role="columnheader">Победы</span><span role="columnheader">Поражения</span><span role="columnheader">Ничьи</span><span role="columnheader">Побед, %</span><span role="columnheader">Ср. урон</span></div>
       {rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <div key={row.label} className="history-row" role="row">
         <span role="cell" className="insight-label">{group === 'days' ? row.label : vehicleLabel(row.label, row.vehicle_label)}</span>
-        <span role="cell">{row.summary.battles}</span><span role="cell" className="positive">{row.summary.wins}</span><span role="cell" className="negative">{row.summary.losses}</span><span role="cell">{row.summary.draws}</span>
+        <span role="cell">{row.summary.battles}</span><span role="cell" className="result-win">{row.summary.wins}</span><span role="cell" className="result-loss">{row.summary.losses}</span><span role="cell" className="result-draw">{row.summary.draws}</span>
         <span role="cell">{formatNumber(row.summary.win_rate, 1)}</span><span role="cell">{formatNumber(row.summary.avg_damage)}</span>
       </div>)}
     </div>
@@ -290,15 +292,17 @@ export default function App() {
   const [generation, setGeneration] = useState(0);
   const [section, setSection] = useState<PanelSection>('progress');
   const control = useRef<SnapshotController | null>(null);
-  const vehicles = useRef<Snapshot['vehicles']>([]);
   const panelContent = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    vehicles.current = [];
     let restored = false;
     const instance = new SnapshotController(createBridge(), next => {
-      if (next.snapshot) vehicles.current = next.snapshot.vehicles;
-      else if (next.phase === 'error') vehicles.current = [];
-      if (!restored && next.snapshot?.workspace) { restored = true; setSection(next.snapshot.workspace.preferences.tab); }
+      if (next.snapshot?.status === 'account_unavailable') {
+        restored = false;
+        setSection('progress');
+      } else if (!restored && next.snapshot?.workspace) {
+        restored = true;
+        setSection(next.snapshot.workspace.preferences.tab);
+      }
       setState(next);
     });
     control.current = instance;
@@ -320,8 +324,8 @@ export default function App() {
   const busy = state.phase === 'connecting' || state.phase === 'loading';
   const inactive = state.phase === 'connecting' || state.phase === 'closed';
   if (state.phase === 'closed') return <main className="page"><div className="closed-panel"><span className="brand-mark">TS</span><h1>Панель закрыта</h1>
-    {mode !== 'gameface' && <Button className="primary-button" type="button" onClick={() => { vehicles.current = []; setGeneration(generation + 1); }}>Открыть снова</Button>}</div></main>;
-  const preferences = state.snapshot?.workspace?.preferences;
+    {mode !== 'gameface' && <Button className="primary-button" type="button" onClick={() => setGeneration(generation + 1)}>Открыть снова</Button>}</div></main>;
+  const preferences = state.appearance;
   const theme = preferences?.theme || 'hangar';
   return <main className={'page theme-' + theme}><div className={'panel theme-' + theme + (preferences?.density === 'compact' ? ' density-compact' : '') + (preferences?.contrast === 'high' ? ' contrast-high' : '') + (preferences?.motion === 'reduced' ? ' motion-reduced' : '')} aria-busy={busy}>
     <header className="panel-header"><div className="brand"><span className="brand-mark">TS</span><div><h1>TankSession<span className="brand-sub">ANALYTICS</span></h1><p>История боёв и личный прогресс</p></div></div>
@@ -330,7 +334,7 @@ export default function App() {
     <div className="panel-content" id="panel-content" ref={panelContent} tabIndex={0} role="region" aria-label="Содержимое статистики" onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (handlePanelKey(event.currentTarget, event.key)) event.preventDefault();
-    }}><div className="toolbar"><VehiclePicker vehicles={vehicles.current} selected={state.selection.vehicle} disabled={inactive || busy} onSelect={vehicle => choose({ ...state.selection, vehicle })} />
+    }}><div className="toolbar"><VehiclePicker vehicles={state.snapshot?.vehicles || []} selected={state.selection.vehicle} disabled={inactive || busy} onSelect={vehicle => choose({ ...state.selection, vehicle })} />
       <div className="period-control"><span className="field-label">ПЕРИОД СРАВНЕНИЯ</span><div className="period-buttons" role="group" aria-label="Размер периода">
         {([10, 30, 100] as WindowSize[]).map(size => <Button key={size} type="button" aria-label={size + ' боёв'} aria-pressed={state.selection.window === size} disabled={inactive || busy}
           className={state.selection.window === size ? 'active' : ''} onClick={() => choose({ ...state.selection, window: size })}>{size + ' боёв'}</Button>)}
@@ -343,7 +347,7 @@ export default function App() {
       </div>
       {state.snapshot && (state.phase === 'ready' || state.phase === 'loading') ? <><PendingNotice snapshot={state.snapshot} />
         <OperationNotice snapshot={state.snapshot} />
-        <div className="screen-content" key={section}>{section === 'settings' ? <SettingsView snapshot={state.snapshot} busy={busy} onCommand={command => control.current?.command(command)} /> :
+        <div className="screen-content" key={section}>{section === 'settings' && state.snapshot.status !== 'account_unavailable' ? <SettingsView snapshot={state.snapshot} busy={busy} onCommand={command => control.current?.command(command)} /> :
           <SnapshotView snapshot={state.snapshot} section={section} busy={busy} onPage={page => control.current?.request({ ...state.selection, page })}
             onHistoryFilter={filter => control.current?.request({ ...state.selection, ...filter, page: 0 })}
             onSaveGoal={state.snapshot.workspace?.can_edit ? goal => control.current?.command({ action: 'save_goal', goal }) : undefined}

@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import type { Preferences, Snapshot } from '../../src/contracts';
+import { mkdir, readFile } from 'node:fs/promises';
 
 // Exercise the game's transport/layout path with synthetic preview data.
 // Chromium is not the embedded renderer; the release still needs a client smoke.
-async function nativeHost(page: Page, lightTheme = false) {
-  await page.addInitScript(light => {
+async function nativeHost(page: Page, appearance: Partial<Pick<Preferences, 'theme' | 'contrast' | 'density' | 'motion'>> = {}) {
+  await page.addInitScript(visual => {
     const listeners = new Map<string, (...args: unknown[]) => void>();
     window.isDomBuilt = true;
     window.engine = {
@@ -24,15 +25,12 @@ async function nativeHost(page: Page, lightTheme = false) {
         }
         const response = await fetch('/api/snapshot?' + query);
         const snapshot = await response.json();
-        if (light) {
-          snapshot.workspace.preferences.theme = 'light';
-          snapshot.workspace.preferences.contrast = 'high';
-        }
+        if (snapshot.workspace) Object.assign(snapshot.workspace.preferences, visual);
         window.model!.payload = JSON.stringify({ ...snapshot, source: 'game' });
         listeners.get('viewEnv.onDataChanged')?.();
       }
     };
-  }, lightTheme);
+  }, appearance);
   await page.setViewportSize({ width: 1120, height: 800 });
   await page.goto('/');
   await expect(page.getByTestId('battle-count')).toBeVisible();
@@ -90,8 +88,8 @@ test('native search applies Find and Enter once each without an HTML form submit
   expect(searches).toEqual(['zzzz999', '']);
 });
 
-async function textContrast(element: Locator): Promise<number> {
-  return element.evaluate(node => {
+async function contrastRatio(element: Locator, property: 'color' | 'backgroundColor' | 'borderTopColor' = 'color'): Promise<number> {
+  return element.evaluate((node, foregroundProperty) => {
     function luminance(color: string) {
       const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(channel => {
         const value = Number(channel) / 255;
@@ -99,32 +97,32 @@ async function textContrast(element: Locator): Promise<number> {
       });
       return r * 0.2126 + g * 0.7152 + b * 0.0722;
     }
-    const foreground = luminance(getComputedStyle(node).color);
-    let surface: Element | null = node;
+    const foreground = luminance(getComputedStyle(node)[foregroundProperty]);
+    let surface: Element | null = foregroundProperty === 'color' ? node : node.parentElement;
     while (surface && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
     if (!surface) throw new Error('No painted background for this text');
     const background = luminance(getComputedStyle(surface).backgroundColor);
     return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-  });
+  }, property);
 }
 
 test('light theme keeps selected picker text, pagination and empty search results legible', async ({ page }) => {
-  await nativeHost(page, true);
+  await nativeHost(page, { theme: 'light', contrast: 'high' });
   await expect(page.locator('.panel')).toHaveClass(/theme-light/);
   const picker = page.getByRole('button', { name: 'Выбрать танк' });
   await picker.click();
   const selected = page.getByRole('option', { selected: true });
-  expect(await textContrast(selected)).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastRatio(selected)).toBeGreaterThanOrEqual(4.5);
   await selected.hover();
-  expect(await textContrast(selected)).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastRatio(selected)).toBeGreaterThanOrEqual(4.5);
   await picker.click();
   await page.getByRole('button', { name: 'История боёв', exact: true }).click();
-  expect(await textContrast(page.getByTestId('history-page'))).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastRatio(page.getByTestId('history-page'))).toBeGreaterThanOrEqual(4.5);
   await page.getByRole('searchbox', { name: 'Поиск по всей истории' }).fill('zzzz999');
   await page.getByRole('button', { name: 'Найти', exact: true }).click();
   await expect(page.locator('.history-no-results')).toBeVisible();
   for (const selector of ['strong', 'span']) {
-    expect(await textContrast(page.locator('.history-no-results > ' + selector))).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastRatio(page.locator('.history-no-results > ' + selector))).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -232,4 +230,133 @@ test('browser demo keeps ordinary positive-down wheel scrolling without native c
   await page.mouse.move(box.x + box.width - 16, box.y + box.height / 2);
   await page.mouse.wheel(0, 120);
   await expect.poll(() => area.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test('a delayed native read keeps the paint preferences and hides previous data on every history control', async ({ page }) => {
+  await nativeHost(page, { theme: 'light', contrast: 'high', density: 'compact', motion: 'reduced' });
+  await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+  const panel = page.locator('.panel');
+  const before = await panel.getAttribute('class');
+  const search = page.getByRole('searchbox', { name: 'Поиск по всей истории' });
+  const requests: URL[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/snapshot') requests.push(url);
+  });
+  async function read(action: () => Promise<void>, parameter?: [string, string]) {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/snapshot?*', async route => { await gate; await route.continue(); }, { times: 1 });
+    const previousCount = requests.length;
+    try {
+      await action();
+      await expect(page.locator('.loading-state')).toBeVisible();
+      await expect(panel).toHaveAttribute('class', before!);
+      await expect(page.locator('main')).toHaveClass(/theme-light/);
+      await expect(page.locator('.screen-content')).toHaveCount(0);
+      await expect(page.getByRole('table')).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(panel).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('.history-section')).toBeVisible();
+    expect(requests).toHaveLength(previousCount + 1);
+    if (parameter) expect(requests[previousCount].searchParams.get(parameter[0])).toBe(parameter[1]);
+  }
+  await search.fill('zzzz999');
+  await read(() => page.getByRole('button', { name: 'Найти', exact: true }).click(), ['history_query', 'zzzz999']);
+  await expect(page.locator('.history-no-results')).toBeVisible();
+  await search.fill('');
+  await read(() => search.press('Enter'), ['history_query', '']);
+  await read(() => page.getByRole('button', { name: 'Старые', exact: true }).click(), ['history_sort', 'time_asc']);
+  await read(() => page.getByRole('button', { name: 'Следующая страница боёв' }).click(), ['page', '1']);
+  await read(() => page.getByRole('button', { name: '30 боёв', exact: true }).click(), ['window', '30']);
+  await page.getByRole('button', { name: 'Выбрать танк' }).click();
+  await read(() => page.getByRole('option').nth(1).click());
+  await read(() => page.getByRole('button', { name: 'Обновить статистику' }).click());
+});
+
+test('loss of account resets appearance, the vehicle filter and the previously open section', async ({ page }) => {
+  await nativeHost(page, { theme: 'light', contrast: 'high' });
+  await page.getByRole('button', { name: 'Разобрать последнюю машину' }).click();
+  const picker = page.getByRole('button', { name: 'Выбрать танк' });
+  await expect(picker).not.toContainText('Вся техника');
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Настройки TankSession' })).toBeVisible();
+  const unavailable = JSON.parse(await readFile('../sample_data/ui/account_unavailable.json', 'utf8'));
+  await page.route('**/api/snapshot?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { ...unavailable, request_id: params.get('request_id'),
+      selection: { ...unavailable.selection, vehicle: params.get('vehicle') } } });
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Обновить статистику' }).click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт ещё не определён' })).toBeVisible();
+  await expect(page.locator('.panel')).toHaveClass('panel theme-hangar');
+  await expect(picker).toContainText('Вся техника');
+  await expect(page.getByRole('region', { name: 'Настройки TankSession' })).toHaveCount(0);
+  await expect(page.getByTestId('battle-count')).toHaveCount(0);
+});
+
+const resultNames = { win: 'Победа', draw: 'Ничья', loss: 'Поражение', unknown: 'Неизвестно' } as const;
+const outcomes = ['win', 'draw', 'loss', 'unknown'] as const;
+for (const theme of ['hangar', 'slate', 'light'] as const) {
+  for (const contrast of ['standard', 'high'] as const) {
+    test('history, details and damage bars share readable outcome labels in ' + theme + '/' + contrast, async ({ page }) => {
+      await page.route('**/api/snapshot?*', async route => {
+        const response = await route.fetch();
+        const data: Snapshot = await response.json();
+        for (const [index, outcome] of outcomes.entries()) {
+          data.history[index].outcome = outcome === 'unknown' ? null : outcome;
+          data.insights!.recent_damage[index] = { ...data.insights!.recent_damage[index], outcome, damage: 1000 };
+        }
+        await route.fulfill({ response, json: data });
+      });
+      await nativeHost(page, { theme, contrast });
+      await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+      const rows = page.locator('.history-scroll .history-row');
+      const markerColors = new Map<string, string>();
+      for (const [index, outcome] of outcomes.entries()) {
+        const label = rows.nth(index).locator('.result-' + outcome);
+        await expect(label).toHaveText(resultNames[outcome]);
+        const color = await label.evaluate(node => getComputedStyle(node).color);
+        expect(await contrastRatio(label)).toBeGreaterThanOrEqual(4.5);
+        const marker = label.locator('.result-dot');
+        markerColors.set(outcome, await marker.evaluate(node => getComputedStyle(node).backgroundColor));
+        await rows.nth(index).getByRole('button').click();
+        const detail = page.locator('.battle-detail .result-' + outcome);
+        await expect(detail).toHaveText(resultNames[outcome]);
+        await expect(detail).toHaveCSS('color', color);
+        expect(await contrastRatio(detail)).toBeGreaterThanOrEqual(4.5);
+        await page.getByRole('button', { name: 'К списку боёв' }).click();
+      }
+      expect(new Set(markerColors.values()).size).toBe(4);
+      await page.getByRole('button', { name: 'Динамика и цели', exact: true }).click();
+      const bars = page.getByRole('group', { name: 'Урон отдельных боёв' }).getByRole('button');
+      for (const [index, outcome] of outcomes.entries()) {
+        const bar = bars.nth(index);
+        await expect(bar).toHaveAccessibleName(new RegExp(resultNames[outcome]));
+        await bar.click();
+        const fill = bar.locator('.damage-bar');
+        await expect(fill).toHaveCSS('background-color', markerColors.get(outcome)!);
+        const bordered = await fill.evaluate(node => parseFloat(getComputedStyle(node).borderTopWidth) >= 1);
+        expect(await contrastRatio(fill, bordered ? 'borderTopColor' : 'backgroundColor')).toBeGreaterThanOrEqual(3);
+        await expect(page.getByTestId('damage-detail').locator('.outcome-label')).toHaveText(resultNames[outcome]);
+      }
+    });
+  }
+}
+
+test('light Coach explanation keeps legible text on hover and keyboard focus', async ({ page }) => {
+  await nativeHost(page, { theme: 'light' });
+  await page.getByRole('button', { name: 'Разобрать последнюю машину' }).click();
+  const button = page.getByRole('button', { name: 'Как рассчитано' });
+  await expect(button).toBeVisible();
+  expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
+  await button.hover();
+  expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
+  await page.mouse.move(0, 0);
+  await button.focus();
+  expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
+  await button.press('Enter');
+  await expect(page.locator('#coach-explanation')).toBeVisible();
 });
