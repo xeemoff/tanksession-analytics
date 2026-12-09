@@ -1,8 +1,88 @@
 # Галерея TankSession Analytics
 
-Текущий кандидат — **2.0.0-rc3**. Снимки получены из настоящего React-интерфейса этого кандидата в Chromium на вымышленных данных. Они показывают браузерный вид и имитацию игрового транспорта; испытания встроенного Gameface учитываются отдельно в [протоколе](CLIENT_VALIDATION_RU.md).
+Текущий кандидат — **2.0.0-rc5**. Снимки получены из настоящего React-интерфейса в Chromium на вымышленных данных. Режим совместимости Gameface имитирует игровой транспорт; это не снимки из установленного клиента и не подтверждение игровой приёмки. [Протокол](CLIENT_VALIDATION_RU.md).
 
-## Кандидат 2.0.0-rc3
+## Кандидат 2.0.0-rc5
+
+Источник: успешный [релизный CI](https://github.com/xeemoff/tanksession-analytics/actions/runs/48062247004), коммит `bdd325500ef9e01ce0b31178b28b2a2aa410c443`, артефакт [16168597715](https://github.com/xeemoff/tanksession-analytics/actions/runs/48062247004/artifacts/16168597715). SHA-256 ZIP: `593b7d475a69e36134e3b9651e7d9d051baf91f708b9fa5550a87365ca903609`. Все 19 PNG скопированы без изменения байтов, размеры 1120 × 800 (обзор — 1280 × 960).
+
+### Аналитика по картам и технике
+
+![Аналитика по картам и технике — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-analytics.png)
+
+### Карточки техники
+
+![Карточки техники — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-vehicles.png)
+
+### Светлая тема и персональная панель
+
+![Светлая тема и персональная панель — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-light-dashboard.png)
+
+### История в имитации Gameface
+
+![История в имитации Gameface — RC5, Chromium, синтетические данные](images/rc5/hangar-native-compat-history.png)
+
+### Карточки в имитации Gameface
+
+![Карточки в имитации Gameface — RC5, Chromium, синтетические данные](images/rc5/hangar-native-compat-vehicles.png)
+
+### Периоды отчёта и кнопки прокрутки
+
+![Периоды отчёта и кнопки прокрутки — RC5, Chromium, синтетические данные](images/rc5/hangar-native-compat-report-periods.png)
+
+### Нижняя часть отчёта
+
+![Нижняя часть отчёта — RC5, Chromium, синтетические данные](images/rc5/hangar-native-compat-report-bottom.png)
+
+### Календарь и активность
+
+![Календарь и активность — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-activity.png)
+
+### Отчёт за период
+
+![Отчёт за период — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-report.png)
+
+### Наблюдения Coach
+
+![Наблюдения Coach — RC5, Chromium, синтетические данные](images/rc5/hangar-v2-coach-evidence.png)
+
+### Обзор интерфейса
+
+![Обзор интерфейса — RC5, Chromium, синтетические данные](images/rc5/hangar-demo.png)
+
+### История боёв
+
+![История боёв — RC5, Chromium, синтетические данные](images/rc5/hangar-history.png)
+
+### Динамика урона
+
+![Динамика урона — RC5, Chromium, синтетические данные](images/rc5/hangar-damage.png)
+
+### Личные цели
+
+![Личные цели — RC5, Chromium, синтетические данные](images/rc5/hangar-goals.png)
+
+### Настройки
+
+![Настройки — RC5, Chromium, синтетические данные](images/rc5/hangar-settings.png)
+
+### Дополнительные показатели
+
+![Дополнительные показатели — RC5, Chromium, синтетические данные](images/rc5/hangar-metrics.png)
+
+### Сессии
+
+![Сессии — RC5, Chromium, синтетические данные](images/rc5/hangar-sessions.png)
+
+### Сводка
+
+![Сводка — RC5, Chromium, синтетические данные](images/rc5/hangar-summary.png)
+
+### Разбор прогресса
+
+![Разбор прогресса — RC5, Chromium, синтетические данные](images/rc5/hangar-coach.png)
+
+## Архив: 2.0.0-rc3
 
 Источник: [успешный push CI 46047875821](https://github.com/xeemoff/tanksession-analytics/actions/runs/46047875821), коммит [`816b79855f4175fbf3277eef93b823b25007f3ea`](https://github.com/xeemoff/tanksession-analytics/commit/816b79855f4175fbf3277eef93b823b25007f3ea). Все восемь заданий завершились успешно; проверка интерфейса выполнила **63/63 Node-теста и 26/26 браузерных сценариев**. Десять PNG размером 1120 × 800 скопированы из артефакта `15222269293` без изменения байтов. SHA-256 ZIP артефакта проверен: `5d8e1175bd71ecb32022ce0254c3a018a0fd6d564487ed25d0e29ed8d052e144`. Захват ожидает завершения запроса и отключает CSS-анимации только в момент снимка.
 
