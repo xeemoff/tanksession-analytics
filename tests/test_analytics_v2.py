@@ -13,6 +13,7 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'src/res/scripts/client/gui/mods'))
 from tanksession_analytics.presentation import build_snapshot, validate_request
+from tanksession_analytics.coach import build_coach
 from tanksession_analytics.workspace import DEFAULT_PREFERENCES, Workspace, validate_preferences
 from tanksession_analytics.insights import total_metric
 
@@ -179,6 +180,57 @@ class ReportV2Tests(unittest.TestCase):
 
 
 class CoachV2Tests(unittest.TestCase):
+    def test_impact_compares_both_windows_without_their_own_extreme(self):
+        damage = [0] + [1000] * 8 + [5000] + [900] * 9 + [10000]
+        rows = [row(index, damage=value) for index, value in enumerate(damage)]
+        original = copy.deepcopy(rows)
+        coach = snapshot(rows)['coach']
+        self.assertEqual(coach['impact'], {
+            'highest': {'damage': 10000, 'remaining_avg': 900, 'delta': -910,
+                        'vs_previous': 11.1},
+            'lowest': {'damage': 900, 'remaining_avg': 1911.1, 'delta': 101.1,
+                       'vs_previous': 466.7}})
+        self.assertEqual(coach['comparison']['delta'], 510)
+        self.assertEqual(coach['records']['current_window_avg'], 1810)
+        self.assertEqual(rows, original)
+
+    def test_impact_drops_one_tie_and_never_compares_a_partial_previous_window(self):
+        damage = [7777] + [0] * 8 + [900, 900]
+        coach = snapshot([row(i, damage=d) for i, d in enumerate(damage)])['coach']
+        self.assertEqual(coach['status'], 'collecting')
+        self.assertEqual(coach['impact'], {
+            'highest': {'damage': 900, 'remaining_avg': 100, 'delta': -80,
+                        'vs_previous': None},
+            'lowest': {'damage': 0, 'remaining_avg': 200, 'delta': 20,
+                       'vs_previous': None}})
+        zeros = snapshot([row(i, damage=0) for i in range(20)])['coach']['impact']
+        for scenario in ('highest', 'lowest'):
+            self.assertEqual(zeros[scenario], {'damage': 0, 'remaining_avg': 0,
+                                               'delta': 0, 'vs_previous': 0})
+
+    def test_impact_rounds_the_exact_difference_for_long_windows(self):
+        for size, peak, remaining in ((30, 16, 0.6), (100, 104, 1.1)):
+            rows = [row(i, damage=0) for i in range(2 * size)]
+            rows[-1]['damage'] = peak
+            impact = build_coach(rows, window=size)['impact']
+            self.assertEqual(impact['lowest']['remaining_avg'], remaining)
+            self.assertEqual(impact['lowest']['vs_previous'], remaining)
+            self.assertEqual(impact['lowest']['delta'], 0)
+            self.assertEqual(impact['highest']['vs_previous'], 0)
+
+    def test_impact_requires_complete_damage_and_a_known_mode(self):
+        self.assertNotIn('impact', snapshot([row(i) for i in range(9)])['coach'])
+        for mode in (None, '', 0, '0', 'unknown'):
+            coach = build_coach([row(i, mode=mode) for i in range(20)])
+            self.assertEqual(coach['consistency']['status'], 'not_comparable')
+            self.assertNotIn('impact', coach)
+        rows = [row(i) for i in range(20)]
+        rows[0]['damage'] = None
+        coach = snapshot(rows)['coach']
+        self.assertEqual(coach['status'], 'incomplete')
+        self.assertEqual(coach['consistency']['status'], 'insufficient_data')
+        self.assertNotIn('impact', coach)
+
     def test_outlier_exposes_mean_and_median_evidence_without_claiming_skill(self):
         rows = [row(index) for index in range(20)]
         rows[-1]['damage'] = 10000
@@ -204,6 +256,7 @@ class CoachV2Tests(unittest.TestCase):
             rows = [row(index) for index in range(20)]
             rows[-1][field] = value
             coach = snapshot(rows)['coach']
+            self.assertNotIn('impact', coach)
             self.assertEqual(coach['observations'], [])
             self.assertEqual(coach['goal_suggestions'], [])
             self.assertNotEqual(coach['consistency']['status'], 'ready')
@@ -211,6 +264,7 @@ class CoachV2Tests(unittest.TestCase):
         rows += [row(21, vehicle='T-34'), row(22, vehicle='T-34', vehicle_id='type:513')]
         coach = snapshot(rows, vehicle='T-34')['coach']
         self.assertEqual(coach['status'], 'identity_ambiguous')
+        self.assertNotIn('impact', coach)
         self.assertEqual(coach['observations'], [])
         self.assertEqual(coach['goal_suggestions'], [])
         self.assertEqual(coach['consistency']['status'], 'not_comparable')

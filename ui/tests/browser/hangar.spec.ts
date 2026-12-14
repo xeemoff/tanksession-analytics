@@ -80,6 +80,28 @@ test('coach shows evidence and method in the native-sized viewport', async ({ pa
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 1120);
 });
 
+test('one result can reverse a trend and both exclusions preserve the full series', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 800 });
+  await serveCoachFixture(page, 'coach_ready');
+  await page.goto('/?demo=1');
+  await page.getByRole('button', { name: 'Наблюдения и цель' }).click();
+  const card = page.getByRole('region', { name: 'Влияние одного боя' });
+  await expect(card).toContainText('1 810,0');
+  await expect(card).toContainText('ниже на 910,0');
+  await expect(card).toContainText('выше на 810,0');
+  await expect(card).toContainText('ниже на 100,0');
+  await expect(card.getByRole('button', { name: 'Без максимума' })).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(0, 0);
+  await captureDocumentation(page, 'coach-impact');
+  const low = card.getByRole('button', { name: 'Без минимума' });
+  await low.click();
+  await expect(low).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).toContainText('выше на 911,1');
+  await page.getByRole('button', { name: 'К сравнению', exact: true }).click();
+  await expect(page.getByTestId('coach-delta')).toHaveText('+810,0 урона (+81,0%)');
+  await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 1120);
+});
+
 test('one battle, missing damage and mixed modes show actionable states without invented progress', async ({ page }) => {
   await serveCoachFixture(page, 'coach_collecting');
   await page.goto('/?demo=1');

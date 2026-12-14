@@ -39,6 +39,20 @@
         "window": 10
       }
     ],
+    "impact": {
+      "highest": {
+        "damage": 10000,
+        "delta": -910,
+        "remaining_avg": 900,
+        "vs_previous": -100
+      },
+      "lowest": {
+        "damage": 900,
+        "delta": 101.1,
+        "remaining_avg": 1911.1,
+        "vs_previous": 911.1
+      }
+    },
     "observations": [
       {
         "current": 1810,

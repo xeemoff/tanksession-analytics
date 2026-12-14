@@ -2608,6 +2608,20 @@
         "window": 10
       }
     ],
+    "impact": {
+      "highest": {
+        "damage": 1200,
+        "delta": 0,
+        "remaining_avg": 1200,
+        "vs_previous": 200
+      },
+      "lowest": {
+        "damage": 1200,
+        "delta": 0,
+        "remaining_avg": 1200,
+        "vs_previous": 200
+      }
+    },
     "observations": [
       {
         "current": 1200,

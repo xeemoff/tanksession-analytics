@@ -520,6 +520,13 @@ button { transition: background-color 130ms ease-out, border-color 130ms ease-ou
 .consistency-values strong { color: #e3d4ad; font-size: 15px; margin-top: 3px; }
 .consistency-card p, .coach-observation-empty { font-size: 11px; color: #b7c1a3; line-height: 17px; }
 .coach-observation-empty { margin-top: 10px; }
+.damage-impact { margin: 0 0 12px; }
+.damage-impact .consistency-values { margin: 10px 0; }
+.damage-impact .consistency-values span, .damage-impact p { font-size: 13px; line-height: 18px; }
+.damage-impact .consistency-values strong { font-size: 21px; line-height: 27px; margin: 2px 0; }
+.impact-comparison { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }
+.impact-comparison .insight-switch { margin: 4px 15px 4px 0; }
+.impact-comparison p { flex: 1 1 300px; }
 .goal-suggestion { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 11px 12px; margin-top: 11px; border: 1px solid #877549; border-radius: 5px; background: #333222; }
 .goal-suggestion > div:first-child { flex: 1 1 0; min-width: 200px; }
 .goal-suggestion .eyebrow { color: #c4b68d; font-size: 9px; letter-spacing: 1px; }

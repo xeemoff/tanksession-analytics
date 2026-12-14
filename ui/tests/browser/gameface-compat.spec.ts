@@ -346,6 +346,26 @@ for (const theme of ['hangar', 'slate', 'light'] as const) {
   }
 }
 
+test('light Coach shows both impact scenarios and their hints in the game-sized panel', async ({ page }) => {
+  await nativeHost(page, { theme: 'light', contrast: 'high' });
+  await page.getByRole('button', { name: 'Выбрать танк' }).click();
+  await page.getByRole('option', { name: /IS-7/ }).click();
+  await page.getByRole('button', { name: 'Наблюдения и цель', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Влияние одного боя' });
+  await expect(panel).toBeInViewport({ ratio: 0.98 });
+  const low = panel.getByRole('button', { name: 'Без минимума' });
+  await low.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Нулевой урон тоже учитывается');
+  await low.click();
+  await expect(panel).toContainText('наименьшим уроном');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /Наблюдения и цель · IS-7/ })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'К сравнению', exact: true })).toBeInViewport();
+  expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/hangar-coach-impact-light.png', animations: 'disabled' });
+});
+
 test('light Coach explanation keeps legible text on hover and keyboard focus', async ({ page }) => {
   await nativeHost(page, { theme: 'light' });
   await page.getByRole('button', { name: 'Разобрать последнюю машину' }).click();

@@ -86,10 +86,34 @@ test('reports show exact UTC intervals and cannot claim a delta with incomplete 
   assert.throws(() => parseSnapshot(invalid));
 });
 
+test('damage impact stays optional and is only displayed for a complete current series', () => {
+  const legacy = fixture('coach_ready');
+  delete legacy.coach!.impact;
+  const render = (value: Snapshot) => renderToStaticMarkup(<CoachEvidence coach={parseSnapshot(value).coach!} />);
+  assert.doesNotMatch(render(legacy), /Влияние одного боя/);
+  const incomplete = fixture('coach_incomplete');
+  incomplete.coach!.impact = fixture('coach_ready').coach!.impact;
+  assert.throws(() => parseSnapshot(incomplete));
+  const filters: Snapshot[] = JSON.parse(readFileSync('../sample_data/ui/demo_filters.json', 'utf8'));
+  const current = filters.find(value => value.coach?.status === 'collecting' && value.coach.window === 10 && value.coach.impact);
+  assert(current);
+  const html = render(current);
+  assert.match(html, /входит 9 боёв/);
+  current.coach!.impact!.highest.vs_previous = 0;
+  assert.throws(() => parseSnapshot(current));
+  assert.doesNotMatch(html, /Что пропустить в обеих сериях|Новых числовых наблюдений пока нет/);
+});
+
 test('Coach evidence rejects impossible spread, unverifiable observations and automatic goal suggestions', () => {
   const corruptions: Array<(value: Snapshot) => void> = [
     value => { value.coach!.consistency!.lower_quartile = 999999; },
     value => { value.coach!.consistency!.interquartile_range = 999999; },
+    value => { value.coach!.impact!.highest.delta = 10; },
+    value => { value.coach!.impact!.lowest.damage = -1; },
+    value => { value.coach!.impact!.highest.remaining_avg += 100; },
+    value => { value.coach!.impact!.lowest.vs_previous = null; },
+    value => { value.coach!.impact!.highest.vs_previous = -999999; },
+    value => { delete value.coach!.consistency; },
     value => { value.coach!.observations![0].samples = 11; },
     value => { value.coach!.observations![0].delta = 999999; },
     value => { value.coach!.goal_suggestions![0].vehicle = 'other'; },

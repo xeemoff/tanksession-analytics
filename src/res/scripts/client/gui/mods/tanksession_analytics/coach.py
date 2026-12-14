@@ -83,6 +83,26 @@ def _consistency(values):
             'median_absolute_deviation': _rounded_ratio(deviation, divisor * deviation_divisor)}
 
 
+def _damage_impact(current, previous):
+    """Remove one extreme per full window, keeping all other ties in place."""
+    size = len(current)
+    total = sum(current)
+    previous_total = sum(previous)
+    scenarios = {}
+    for name, extreme in (('highest', max), ('lowest', min)):
+        damage = extreme(current)
+        remaining = total - damage
+        # Subtract exact ratios before rounding, including for the signed delta.
+        scenarios[name] = {
+            'damage': damage,
+            'remaining_avg': _rounded_ratio(remaining, size - 1),
+            'delta': _rounded_ratio(total - size * damage, size * (size - 1)),
+            'vs_previous': (_rounded_ratio(remaining - (previous_total - extreme(previous)),
+                                           size - 1) if previous else None),
+        }
+    return scenarios
+
+
 def _with_evidence(result, selected, window):
     """Evidence and a reversible goal proposal require comparable known data."""
     current, previous = selected[-window:], selected[-2 * window:-window]
@@ -92,16 +112,18 @@ def _with_evidence(result, selected, window):
     consistency['samples'] = len(known)
     modes = set(row.get('mode') for row in current + previous)
     if (result['status'] in ('identity_ambiguous', 'mixed_modes') or len(modes) != 1
-            or any(mode in (None, '', '0', 'unknown') for mode in modes)):
+            or any(mode in (None, '', 0, '0', 'unknown') for mode in modes)):
         consistency['status'] = 'not_comparable'
         return result
-    if len(known) != window:
+    if len(known) != window or result['status'] not in ('collecting', 'ready'):
         return result
     consistency.update(_consistency(known))
     consistency['status'] = 'ready'
+    previous_values = [_damage(row) for row in previous] if result['status'] == 'ready' else []
+    result['impact'] = _damage_impact(known, previous_values)
     if result['status'] != 'ready':
         return result
-    before = _consistency([_damage(row) for row in previous])
+    before = _consistency(previous_values)
     comparison = result['comparison']
     observations = []
     for kind, current_value, previous_value, delta in (

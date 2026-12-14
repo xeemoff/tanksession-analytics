@@ -2707,6 +2707,20 @@
         "window": 10
       }
     ],
+    "impact": {
+      "highest": {
+        "damage": 3567,
+        "delta": -68.6,
+        "remaining_avg": 2880.9,
+        "vs_previous": 443.9
+      },
+      "lowest": {
+        "damage": 2248,
+        "delta": 77.9,
+        "remaining_avg": 3027.4,
+        "vs_previous": 371.7
+      }
+    },
     "observations": [
       {
         "current": 2949.5,

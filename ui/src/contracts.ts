@@ -27,6 +27,9 @@ export interface Goal {
   avg_damage: number | null;
   status: 'no_data' | 'in_progress' | 'insufficient_data' | 'identity_ambiguous' | 'achieved' | 'not_achieved';
 }
+export interface DamageScenario {
+  damage: number; remaining_avg: number; delta: number; vs_previous: number | null;
+}
 export interface Coach {
   version: 1;
   status: 'choose_vehicle' | 'empty' | 'collecting' | 'incomplete' | 'mixed_modes' | 'identity_ambiguous' | 'ready';
@@ -42,6 +45,7 @@ export interface Coach {
     best_window_avg: number | null; previous_best_window_avg: number | null; current_window_avg: number | null;
     new_window_record: boolean;
   };
+  impact?: { highest: DamageScenario; lowest: DamageScenario };
   consistency?: {
     status: 'ready' | 'insufficient_data' | 'not_comparable'; samples: number; required: number;
     median: number | null; lower_quartile: number | null; upper_quartile: number | null;
@@ -208,6 +212,33 @@ function coach(value: unknown, window: WindowSize): value is Coach {
       || !['best_window_avg', 'previous_best_window_avg', 'current_window_avg'].every(key => metric(records[key]))
       || typeof records.new_damage_record !== 'boolean' || typeof records.new_window_record !== 'boolean') return false;
   const r = records as unknown as Coach['records'];
+  if ('impact' in value) {
+    const impact = value.impact;
+    if (!record(impact) || !record(value.consistency) || value.consistency.status !== 'ready'
+        || coverage.current_damage !== window || r.current_window_avg === null || r.best_damage === null
+        || (value.status !== 'ready' && value.status !== 'collecting')) return false;
+    const average = r.current_window_avg;
+    const previous = value.status === 'ready' ? (comparison as NonNullable<Coach['comparison']>).previous_avg : null;
+    for (const key of ['highest', 'lowest']) {
+      const scenario = impact[key];
+      if (!record(scenario) || !count(scenario.damage) || scenario.damage > r.best_damage
+          || !number(scenario.remaining_avg) || scenario.remaining_avg < 0 || !number(scenario.delta)
+          || (key === 'highest' ? scenario.damage < average || scenario.delta > 0
+            : scenario.damage > average || scenario.delta < 0)) return false;
+      // Each displayed value is rounded independently to one decimal place.
+      const reconstructed = (scenario.remaining_avg * (window - 1) + scenario.damage) / window;
+      if (Math.abs(reconstructed - average) > 0.11
+          || Math.abs(scenario.remaining_avg - average - scenario.delta) > 0.11) return false;
+      if (previous === null) {
+        if (scenario.vs_previous !== null) return false;
+      } else {
+        if (!number(scenario.vs_previous)) return false;
+        const priorRemaining = scenario.remaining_avg - scenario.vs_previous;
+        if (priorRemaining < -0.11 || (key === 'highest' ? priorRemaining > previous + 0.16
+          : priorRemaining < previous - 0.16 || priorRemaining > previous * window / (window - 1) + 0.16)) return false;
+      }
+    }
+  }
   if (value.status === 'identity_ambiguous') {
     return !!value.vehicle && value.battles > 0 && !r.new_damage_record && !r.new_window_record
       && ['best_damage', 'latest_damage', 'previous_best_damage', 'best_window_avg', 'previous_best_window_avg', 'current_window_avg']

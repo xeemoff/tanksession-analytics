@@ -139,6 +139,8 @@ test('record maxima cannot contradict their latest result or an earlier record',
 
 test('an exact rolling record may legitimately tie the displayed rounded average', () => {
   const value = fixture('coach_record');
+  // This legacy payload has synthetic rounded averages and no per-battle breakdown.
+  delete value.coach.impact;
   value.coach.records.current_window_avg = 1000;
   value.coach.records.best_window_avg = 1000;
   value.coach.records.previous_best_window_avg = 1000;
