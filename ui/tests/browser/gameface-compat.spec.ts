@@ -366,20 +366,67 @@ test('light Coach shows both impact scenarios and their hints in the game-sized 
   await page.screenshot({ path: 'test-results/hangar-coach-impact-light.png', animations: 'disabled' });
 });
 
+async function expectCoachButton(button: Locator) {
+  await expect(button).toBeInViewport({ ratio: 0.98 });
+  const style = await button.evaluate(node => {
+    const css = getComputedStyle(node);
+    return {
+      border: parseFloat(css.borderTopWidth), size: parseFloat(css.fontSize), weight: Number(css.fontWeight),
+      height: node.getBoundingClientRect().height, fits: node.scrollWidth <= node.clientWidth,
+    };
+  });
+  expect(style.border).toBeGreaterThanOrEqual(1);
+  expect(style.size).toBeGreaterThanOrEqual(14);
+  expect(style.weight).toBeGreaterThanOrEqual(600);
+  expect(style.height).toBeGreaterThanOrEqual(34);
+  expect(style.fits).toBe(true);
+  expect(await contrastRatio(button, 'borderTopColor')).toBeGreaterThanOrEqual(3);
+  expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
+}
+
 test('light Coach explanation keeps legible text on hover and keyboard focus', async ({ page }) => {
   await nativeHost(page, { theme: 'light' });
-  await page.getByRole('button', { name: 'Разобрать последнюю машину' }).click();
-  const button = page.getByRole('button', { name: 'Как рассчитано' });
-  await expect(button).toBeVisible();
-  expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
+  const shortcut = page.getByRole('button', { name: 'Разобрать последнюю машину' });
+  await expectCoachButton(shortcut);
+  await shortcut.click();
+  await page.mouse.move(0, 0);
+  const button = page.getByRole('button', { name: 'Как рассчитано', exact: true });
+  const observations = page.getByRole('button', { name: 'Наблюдения и цель', exact: true });
+  await expectCoachButton(observations);
+  await expectCoachButton(button);
+  expect(await contrastRatio(page.locator('.coach-record-badge').first())).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastRatio(page.locator('.coach-comparison-head'))).toBeGreaterThanOrEqual(4.5);
+  const position = await observations.boundingBox();
+  await page.screenshot({ path: 'test-results/hangar-coach-buttons-light.png', animations: 'disabled' });
+  const background = await button.evaluate(node => getComputedStyle(node).backgroundColor);
   await button.hover();
+  await expect(button).not.toHaveCSS('background-color', background);
   expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
   await page.mouse.move(0, 0);
   await button.focus();
+  await expect(button).toBeFocused();
+  await expect(button).not.toHaveCSS('outline-style', 'none');
   expect(await contrastRatio(button)).toBeGreaterThanOrEqual(4.5);
   await button.press('Enter');
   await expect(page.locator('#coach-explanation')).toBeVisible();
+  await expectCoachButton(page.getByRole('button', { name: 'Скрыть пояснение', exact: true }));
+  await observations.click();
+  await page.mouse.move(0, 0);
+  const back = page.getByRole('button', { name: 'К сравнению', exact: true });
+  await expectCoachButton(back);
+  expect(await back.boundingBox()).toEqual(position);
 });
+
+for (const theme of ['hangar', 'slate'] as const) {
+  test('Coach actions stand out before hover in ' + theme, async ({ page }) => {
+    await nativeHost(page, { theme });
+    await page.getByRole('button', { name: 'Разобрать последнюю машину' }).click();
+    await page.mouse.move(0, 0);
+    for (const name of ['Наблюдения и цель', 'Как рассчитано']) {
+      await expectCoachButton(page.getByRole('button', { name, exact: true }));
+    }
+  });
+}
 
 test('hints explain periods, stay inside the panel and never consume a click', async ({ page }) => {
   await nativeHost(page, { theme: 'light' });

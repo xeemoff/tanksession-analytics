@@ -53,15 +53,28 @@ export function CoachCard({ coach, latestVehicle, latestVehicleLabel, latestCoun
   const positive = comparison !== null && comparison.delta > 0;
   const negative = comparison !== null && comparison.delta < 0;
   return <section className={'coach-card coach-' + coach.status} aria-label="Разбор прогресса" data-testid="coach-card">
-    <div className="section-heading">
-      <h2>{evidence && !choose && !ambiguous ? 'Наблюдения и цель · ' + vehicleLabel(coach.vehicle, coach.vehicle_label) : 'Разбор прогресса'}</h2>
-      {evidence && !choose && !ambiguous
-        ? <Button type="button" hint="Вернёт к сравнению серий и личным рекордам этой машины." onClick={() => setEvidence(false)}>К сравнению</Button>
-        : <span className="subtle-tag">{choose ? 'ОДНА МАШИНА' : ambiguous ? 'ТЕХНИКА НЕ УТОЧНЕНА' : coach.window + ' + ' + coach.window + ' БОЁВ'}</span>}
+    <div className="coach-toolbar">
+      <div className="coach-title">
+        <h2>{evidence && !choose && !ambiguous ? 'Наблюдения и цель · ' + vehicleLabel(coach.vehicle, coach.vehicle_label) : 'Разбор прогресса'}</h2>
+        <span className="subtle-tag">{choose ? 'ОДНА МАШИНА' : ambiguous ? 'ТЕХНИКА НЕ УТОЧНЕНА' : coach.window + ' + ' + coach.window + ' БОЁВ'}</span>
+      </div>
+      {!choose && !ambiguous && <div className="coach-actions">
+        {(coach.consistency || evidence) && <Button type="button" className="coach-action coach-main-action"
+          hint={evidence ? 'Вернёт к сравнению серий и личным рекордам этой машины.' : evidenceHint}
+          onClick={() => { setEvidence(!evidence); setExplain(false); }}>
+          {evidence ? 'К сравнению' : 'Наблюдения и цель'}
+        </Button>}
+        <Button type="button" className="coach-action"
+          hint={explain ? 'Скроет правила расчёта и вернёт к результатам.' : 'Объяснит, какие бои вошли в сравнение и чем средний урон отличается от медианы.'}
+          aria-expanded={explain} aria-controls="coach-explanation"
+          onClick={() => { setExplain(!explain); setEvidence(false); }}>
+          {explain ? 'Скрыть пояснение' : 'Как рассчитано'}
+        </Button>
+      </div>}
     </div>
     {choose ? <div className="coach-choose">
       <div><strong>Выберите машину для личного сравнения</strong><p>Результаты разной или неизвестной техники не смешиваются. Выберите определённый танк в списке выше.</p></div>
-      {latestVehicle && latestVehicle !== 'unknown' && onSelectVehicle && <Button type="button" hint={'Покажет только бои на ' + vehicleLabel(latestVehicle, latestVehicleLabel) + '. ' + latestHint} className="coach-select-button" onClick={() => onSelectVehicle(latestVehicle)} aria-label="Разобрать последнюю машину">{'Разобрать ' + vehicleLabel(latestVehicle, latestVehicleLabel)}</Button>}
+      {latestVehicle && latestVehicle !== 'unknown' && onSelectVehicle && <Button type="button" hint={'Покажет только бои на ' + vehicleLabel(latestVehicle, latestVehicleLabel) + '. ' + latestHint} className="coach-select-button coach-action coach-main-action" onClick={() => onSelectVehicle(latestVehicle)} aria-label="Разобрать последнюю машину">{'Разобрать ' + vehicleLabel(latestVehicle, latestVehicleLabel)}</Button>}
     </div> : ambiguous ? <>
       <div className="coach-scope"><strong>{vehicleLabel(coach.vehicle, coach.vehicle_label)}</strong><span>{coach.battles + ' сохранённых боёв'}</span></div>
       <div className="coach-wait" role="status"><strong>Название связано с разной техникой.</strong>
@@ -88,9 +101,7 @@ export function CoachCard({ coach, latestVehicle, latestVehicleLabel, latestCoun
       </div>}
       <Records coach={coach} /></>}
       {evidence && <CoachEvidence coach={coach} onSaveGoal={onSaveGoal} busy={busy} />}
-      <div className="coach-foot"><p>{coach.impact && !evidence ? 'Как один бой меняет средний урон? Откройте «Наблюдения и цель».' : 'По сохранённым боям на этой машине. Карты и условия боёв могут различаться.'}</p><div className="coach-foot-actions">
-        {coach.consistency && !evidence && <Button type="button" className="coach-explain-button" hint={evidenceHint} onClick={() => { setEvidence(true); setExplain(false); }}>Наблюдения и цель</Button>}
-        <Button type="button" className="coach-explain-button" hint={explain ? 'Скроет правила расчёта и вернёт к результатам.' : 'Объяснит, какие бои вошли в сравнение и чем средний урон отличается от медианы.'} aria-expanded={explain} aria-controls="coach-explanation" onClick={() => { setExplain(!explain); setEvidence(false); }}>{explain ? 'Скрыть пояснение' : 'Как рассчитано'}</Button></div></div>
+      {!explain && <div className="coach-foot"><p>{coach.impact && !evidence ? 'Как один бой меняет средний урон? Откройте «Наблюдения и цель».' : 'По сохранённым боям на этой машине. Карты и условия боёв могут различаться.'}</p></div>}
       {explain && <div id="coach-explanation" className="coach-explanation">
         <p>{'Сравнение: два последовательных периода по ' + coach.window + ' боёв. Нужен известный урон во всех ' + coach.required_battles + ' результатах; пропуски не считаются нулём.'}</p>
         <p>При разных известных типах боёв сравнение скрывается. Неизвестный тип не гарантирует одинаковые условия.</p>
