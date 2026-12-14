@@ -3,6 +3,13 @@ import { useEffect, useRef } from 'react';
 const DELAY = 450;
 const GAP = 8;
 
+// Returning to a field after a request is not a new request for help.
+let restoring: HTMLElement | null = null;
+export function restoreFocus(element: HTMLElement) {
+  restoring = element;
+  try { element.focus(); } finally { restoring = null; }
+}
+
 // One overlay outside the scrolling panel, also for disabled buttons and SVG points.
 // Use the embedded DOM's basic geometry APIs, without relying on native title popups.
 function owner(target: EventTarget | null): Element | null {
@@ -66,7 +73,7 @@ export function ControlHints() {
       if (active && owner(event.relatedTarget) !== active) hide();
     }
     function focus(event: FocusEvent) {
-      if (mouseDown) return;
+      if (mouseDown || event.target === restoring) return;
       hide();
       active = owner(event.target);
       if (active) show(active);

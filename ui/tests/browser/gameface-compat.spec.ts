@@ -441,3 +441,62 @@ test('last vehicle hint uses that vehicle’s count and the selected window', as
   const count = await page.getByTestId('battle-count').innerText();
   expect(text).toContain('записано ' + count + ' из 200');
 });
+
+test('history accepts consecutive Enter searches and typing without a mouse click', async ({ page }) => {
+  await nativeHost(page, { theme: 'light' });
+  await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+  const field = page.getByRole('searchbox', { name: 'Поиск по всей истории' });
+  const searches: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/snapshot') searches.push(url.searchParams.get('history_query') || '');
+  });
+  // Only the first fill may focus the field. Locator.press would hide a lost focus.
+  await field.fill('ничья');
+  async function enter() {
+    const response = page.waitForResponse(res => new URL(res.url()).pathname === '/api/snapshot');
+    await page.keyboard.press('Enter');
+    await response;
+    await expect(page.locator('.panel')).toHaveAttribute('aria-busy', 'false');
+    await expect(field).toBeFocused({ timeout: 2000 });
+    await expect(page.getByRole('tooltip')).toBeHidden();
+  }
+  await enter();
+  await expect(page.locator('.history-scroll .col-result').first()).toHaveText('Ничья');
+  await enter();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('ПОБЕДА');
+  await enter();
+  await expect(page.locator('.history-scroll .col-result').first()).toHaveText('Победа');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('zzzz999');
+  await enter();
+  await expect(page.locator('.history-no-results')).toBeVisible();
+  expect(searches).toEqual(['ничья', 'ничья', 'ПОБЕДА', 'zzzz999']);
+});
+
+test('history shows search examples and respects focus moved while results load', async ({ page }) => {
+  await nativeHost(page, { theme: 'light' });
+  await page.getByRole('button', { name: 'История боёв', exact: true }).click();
+  const field = page.getByRole('searchbox', { name: 'Поиск по всей истории' });
+  const tip = page.getByRole('tooltip');
+  await field.hover();
+  await expect(tip).toContainText('«Т-34» или «Степи»');
+  await expect(tip).toContainText('«победа», «ничья» или «поражение»');
+  await expect(tip).toContainText('Enter или «Найти»');
+  await page.screenshot({ path: 'test-results/hangar-history-hint.png', animations: 'disabled' });
+  await page.mouse.move(0, 0);
+  await field.fill('ничья');
+  const close = page.getByRole('button', { name: 'Закрыть панель' });
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/api/snapshot?*', async route => { await gate; await route.continue(); }, { times: 1 });
+  try {
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.loading-state')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await close.focus();
+  } finally { resume(); }
+  await expect(field).toBeVisible();
+  await expect(close).toBeFocused();
+});

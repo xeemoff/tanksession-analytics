@@ -46,9 +46,13 @@ function BattleDetails({ battle, onBack }: { battle: HistoryBattle; onBack: () =
   </section>;
 }
 
+export type HistoryFilter = (filter: Pick<Selection, 'history_query' | 'history_sort'>, source: 'enter' | 'button') => void;
+
+const searchHint = 'Введите часть названия машины или карты, например «Т-34» или «Степи». Можно искать по исходу боя — «победа», «ничья» или «поражение». Нажмите Enter или «Найти».';
+
 export function BattleHistory({ snapshot, onPage, onFilter, busy = false }: {
   snapshot: Snapshot; onPage?: (page: number) => void; busy?: boolean;
-  onFilter?: (filter: Pick<Selection, 'history_query' | 'history_sort'>) => void;
+  onFilter?: HistoryFilter;
 }) {
   const [page, setPage] = useState(0);
   const [details, setDetails] = useState<HistoryBattle | null>(null);
@@ -61,7 +65,8 @@ export function BattleHistory({ snapshot, onPage, onFilter, busy = false }: {
   const current = pagination ? pagination.page : Math.min(page, pages - 1);
   const rows = pagination ? history : history.slice(current * 5, (current + 1) * 5);
   const navigate = (next: number) => { setDetails(null); if (pagination) onPage?.(next); else setPage(next); };
-  const filter = (nextSort: HistorySort = sort, nextQuery = query) => onFilter?.({ history_query: nextQuery.trim(), history_sort: nextSort });
+  const filter = (nextSort: HistorySort = sort, nextQuery = query, source: 'enter' | 'button' = 'button') =>
+    onFilter?.({ history_query: nextQuery.trim(), history_sort: nextSort }, source);
   const waiting = busy ? 'Дождитесь обновления истории.' : '';
   const filterBlocked = waiting || (!onFilter ? 'Для этой истории поиск и сортировка недоступны.' : '');
   const pageBlocked = waiting || (pagination && !onPage ? 'Для этой истории переход по страницам недоступен.' : '');
@@ -73,15 +78,15 @@ export function BattleHistory({ snapshot, onPage, onFilter, busy = false }: {
     {'history_sort' in snapshot.selection && <div className="history-controls">
       <div className="history-search" role="search" aria-label="Поиск по истории боёв">
         <label className="search-field"><span className="sr-only">Поиск по всей истории</span>
-          <input type="search" data-hint={filterBlocked || 'Введите название машины, карту или исход боя и нажмите Enter. Например, «ничья».'} maxLength={64} value={query} className={busy || !onFilter ? 'is-disabled' : ''}
-            disabled={busy || !onFilter} placeholder="Техника, карта, исход…" onChange={event => setQuery(event.target.value)}
+          <input type="search" id="history-query" data-hint={filterBlocked || searchHint} maxLength={64} value={query} className={busy || !onFilter ? 'is-disabled' : ''}
+            disabled={busy || !onFilter} placeholder="Т-34, Степи или ничья…" onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.repeat) return;
               event.preventDefault();
-              filter(sort, event.currentTarget.value);
+              filter(sort, event.currentTarget.value, 'enter');
             }} />
         </label>
-        <Button type="button" hint={filterBlocked || 'Покажет совпадения по всей истории выбранной техники. Общая статистика останется прежней.'} disabled={busy || !onFilter} onClick={() => filter()}>Найти</Button>
+        <Button type="button" hint={filterBlocked || 'Ищет по всем страницам выбранной техники. «Ничья» и «ничья» дадут одинаковый результат. Общая статистика останется прежней.'} disabled={busy || !onFilter} onClick={() => filter()}>Найти</Button>
         {(query || snapshot.selection.history_query) && <Button type="button" hint={filterBlocked || 'Очистит запрос и покажет все бои выбранной техники в том же порядке.'} disabled={busy || !onFilter} onClick={() => { setQuery(''); filter(sort, ''); }}>Сбросить поиск</Button>}
       </div>
       <div className="insight-switch history-sort" role="group" aria-label="Сортировка всей истории">

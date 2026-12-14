@@ -1,5 +1,5 @@
 import { Button } from './Button';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createBridge } from './bridge';
 import { getMode, Goal, GoalDefinition, DashboardModule, Mode, Selection, Snapshot, WindowSize, BattlePoint } from './contracts';
 import { SnapshotController, ViewState } from './controller';
@@ -11,7 +11,8 @@ import { formatNumber, signed, timeLabel, outcomeLabel } from './format';
 import { VehiclePicker } from './VehiclePicker';
 import { SettingsView, OperationNotice } from './Workspace';
 import { SummaryView } from './SummaryExtras';
-import { BattleHistory } from './History';
+import { BattleHistory, type HistoryFilter } from './History';
+import { restoreFocus } from './ControlHints';
 import { ActivityView, AnalyticsView, EconomyView, FeatureUnavailable } from './Analytics';
 import { ReportsView } from './Reports';
 import { VehicleCard, VehicleCollection } from './VehicleCards';
@@ -285,7 +286,7 @@ function ProgressDashboard({ snapshot, onSelectVehicle, onSaveGoal, busy }: { sn
 
 export function SnapshotView({ snapshot, onSelectVehicle, onPage, onHistoryFilter, onSaveGoal, section = 'all', busy = false }: {
   snapshot: Snapshot; onSelectVehicle?: (vehicle: string) => void; onPage?: (page: number) => void; section?: PanelSection | 'all'; busy?: boolean;
-  onHistoryFilter?: (filter: Pick<Selection, 'history_query' | 'history_sort'>) => void; onSaveGoal?: (goal: GoalDefinition) => void;
+  onHistoryFilter?: HistoryFilter; onSaveGoal?: (goal: GoalDefinition) => void;
 }) {
   if (snapshot.status === 'account_unavailable') return <div className="empty-state" role="status"><span className="large-symbol">◎</span><h2>Аккаунт ещё не определён</h2><p>Данные появятся после входа в ангар. История других аккаунтов здесь не отображается.</p></div>;
   if (snapshot.status === 'empty') return <div className="empty-state" role="status"><span className="large-symbol">＋</span><h2>В этой выборке ещё нет боёв</h2><p>Завершите бой или выберите другую технику. История обновляется по полученным результатам.</p></div>;
@@ -315,6 +316,17 @@ export default function App() {
   const [section, setSection] = useState<PanelSection>('progress');
   const control = useRef<SnapshotController | null>(null);
   const panelContent = useRef<HTMLDivElement | null>(null);
+  // A read deliberately unmounts the previous account's results, including its input.
+  // Remember only keyboard intent, never a query or an old snapshot.
+  const resumeSearch = useRef(false);
+  useLayoutEffect(() => {
+    if (!resumeSearch.current || state.phase === 'loading') return;
+    resumeSearch.current = false;
+    if (state.phase !== 'ready' || section !== 'history') return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const input = panelContent.current?.querySelector<HTMLInputElement>('#history-query');
+    if (input) restoreFocus(input);
+  }, [section, state]);
   useEffect(() => {
     let restored = false;
     const instance = new SnapshotController(createBridge(), next => {
@@ -371,7 +383,10 @@ export default function App() {
         <OperationNotice snapshot={state.snapshot} />
         <div className="screen-content" key={section}>{section === 'settings' && state.snapshot.status !== 'account_unavailable' ? <SettingsView snapshot={state.snapshot} busy={busy} onCommand={command => control.current?.command(command)} /> :
           <SnapshotView snapshot={state.snapshot} section={section} busy={busy} onPage={page => control.current?.request({ ...state.selection, page })}
-            onHistoryFilter={filter => control.current?.request({ ...state.selection, ...filter, page: 0 })}
+            onHistoryFilter={(filter, source) => {
+              resumeSearch.current = source === 'enter';
+              control.current?.request({ ...state.selection, ...filter, page: 0 });
+            }}
             onSaveGoal={state.snapshot.workspace?.can_edit ? goal => control.current?.command({ action: 'save_goal', goal }) : undefined}
             onSelectVehicle={vehicle => choose({ ...state.selection, vehicle })} />}</div>
         {busy && <p className="command-progress" role="status">Сохраняем изменения…</p>}
