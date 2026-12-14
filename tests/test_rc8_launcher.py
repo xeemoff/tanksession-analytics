@@ -20,10 +20,13 @@ class DesktopLauncherTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name) / "Мод & 'profiles' $1"
+        self.root = Path(folder.name) / "App folder"
         self.desktop = Path(folder.name) / 'desktop'
+        self.init_manager()
+
+    def init_manager(self):
         self.root.mkdir()
-        self.desktop.mkdir()
+        self.desktop.mkdir(exist_ok=True)
         self.link = self.desktop / 'TankSession Analytics.lnk'
         self.exe = self.root / 'TankSession Analytics.exe'
         self.receipt = self.root / '.tanksession-launcher.sha256'
@@ -45,7 +48,7 @@ $report = @{
                    TSA_DESKTOP=str(self.desktop), TSA_LINK=str(self.link))
         script = ("$ErrorActionPreference='Stop'; . $env:TSA_COMMANDS; "
                   "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
-                  "try { " + body + " } catch { Write-Output $_.Exception.Message; exit 1 }")
+                  "try { " + body + " } catch { Write-Output $_.Exception.Message $_.InvocationInfo.PositionMessage $_.ScriptStackTrace; exit 1 }")
         result = subprocess.run([PS, '-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy',
                                  'Bypass', '-Command', script], capture_output=True, text=True,
                                 encoding='utf-8', env=env, timeout=45)
@@ -58,7 +61,7 @@ $report = @{
     def make_old_link(self, args=''):
         self.run_ps("$shell=New-Object -ComObject WScript.Shell; "
                     "$old=$shell.CreateShortcut($env:TSA_LINK); "
-                    "$old.TargetPath=(Join-Path $env:TSA_ROOT 'manager.cmd'); "
+                    "$old.TargetPath=[IO.Path]::Combine($env:TSA_ROOT, 'manager.cmd'); "
                     "$old.Arguments='" + args + "'; $old.Save()")
 
     def test_legacy_link_migrates_to_windowed_app_and_starts_fixed_bootstrap(self):
@@ -95,6 +98,17 @@ $shortcut=$shell.CreateShortcut($env:TSA_LINK)
         self.assertTrue(Path(self.make_shortcut()).samefile(self.link))
         self.assertEqual(image, self.exe.read_bytes())
         self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_unicode_launch_and_shortcut_recreation(self):
+        self.root = self.root.parent / "Мод & 'profiles' $1"
+        self.desktop = self.root.parent / 'Рабочий стол'
+        self.init_manager()
+        self.assertTrue(Path(self.make_shortcut()).samefile(self.link))
+        self.assertTrue(Path(self.make_shortcut()).samefile(self.link))
+        subprocess.run([self.exe], cwd=self.desktop, check=True, timeout=30)
+        started = json.loads((self.root / 'startup.json').read_text(encoding='utf-8-sig'))
+        self.assertTrue(Path(started['WorkingDirectory']).samefile(self.root))
+        self.assertTrue(Path(started['Root']).samefile(self.root))
 
     def test_conflicts_are_preserved(self):
         self.make_old_link('custom-argument')

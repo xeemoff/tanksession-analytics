@@ -30,7 +30,10 @@ $script:TsaForm = New-Object Windows.Forms.Form
 $script:TsaForm.Text = 'TankSession Analytics — управление'
 $script:TsaForm.StartPosition = 'CenterScreen'
 $script:TsaForm.Font = New-Object Drawing.Font 'Segoe UI', 10
-$script:TsaForm.BackColor = [Drawing.Color]::FromArgb(246, 248, 251)
+$script:TsaIconStream = [IO.MemoryStream]::new([byte[]](Get-TankSessionIconBytes))
+$script:TsaIcon = [Drawing.Icon]::new($script:TsaIconStream, 48, 48)
+$script:TsaForm.Icon = $script:TsaIcon
+$script:TsaLogEntries = New-Object Collections.ArrayList
 $script:TsaForm.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
 $work = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
 $scale = $script:TsaForm.CurrentAutoScaleDimensions.Width / 96.0
@@ -38,25 +41,25 @@ $script:TsaForm.MinimumSize = New-Object Drawing.Size ([Math]::Min(760, $work.Wi
 $script:TsaForm.Size = New-Object Drawing.Size ([Math]::Min([int](1240 * $scale), $work.Width)), ([Math]::Min([int](840 * $scale), $work.Height))
 
 $layout = New-Object Windows.Forms.TableLayoutPanel
-$layout.Dock = 'Fill'; $layout.Padding = New-Object Windows.Forms.Padding 22
+$layout.Dock = 'Fill'; $layout.Padding = New-Object Windows.Forms.Padding 16
 $layout.ColumnCount = 1; $layout.RowCount = 0
 $layout.AutoScroll = $true
 $script:TsaForm.Controls.Add($layout)
 $script:TsaForm.Add_FormClosing({ if ($script:TsaBusy) { $_.Cancel = $true } })
 
-function Add-TsaLabel([string]$Text, [bool]$Title = $false) {
+function Add-TsaLabel([string]$Text) {
     $label = New-Object Windows.Forms.Label
     $label.Text = $Text; $label.AutoSize = $true
-    $label.Margin = New-Object Windows.Forms.Padding 0, 6, 0, 12
+    $label.Margin = New-Object Windows.Forms.Padding 0, 2, 0, 6
     $label.MaximumSize = New-Object Drawing.Size 760, 0
-    if ($Title) { $label.Font = New-Object Drawing.Font 'Segoe UI', 18, ([Drawing.FontStyle]::Bold) }
+    $label.Tag = 'Muted'
     $layout.Controls.Add($label)
 }
 
 function New-TsaRow {
     $row = New-Object Windows.Forms.FlowLayoutPanel
     $row.AutoSize = $true; $row.WrapContents = $true; $row.Dock = 'Top'
-    $row.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 12
+    $row.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 3
     $layout.Controls.Add($row)
     return $row
 }
@@ -74,21 +77,151 @@ function Set-TsaHint($Control, [string]$Hint) {
 function Add-TsaButton($Row, [string]$Text, [string]$Hint, [scriptblock]$Action) {
     $button = New-Object Windows.Forms.Button
     $button.Text = $Text; $button.AutoSize = $true
-    $button.Padding = New-Object Windows.Forms.Padding 10, 5, 10, 5
-    $button.Margin = New-Object Windows.Forms.Padding 0, 0, 10, 8
+    $button.Padding = New-Object Windows.Forms.Padding 7, 3, 7, 3
+    $button.Margin = New-Object Windows.Forms.Padding 0, 0, 8, 5
     Set-TsaHint $button $Hint
     $button.Add_Click($Action)
     $Row.Controls.Add($button)
     $script:TsaButtons += $button
 }
 
-function Write-TsaStatus([string]$Text) {
-    # Keep the last line of the message, rather than an empty line, at the caret.
-    if ($script:TsaStatus.TextLength) { $Text = [Environment]::NewLine + [Environment]::NewLine + $Text }
-    $script:TsaStatus.AppendText($Text)
+function New-TsaSection([string]$Title) {
+    $band = New-TsaRow
+    $band.Tag = 'Section'
+    $band.Margin = New-Object Windows.Forms.Padding 0, 7, 0, 8
+    $band.Padding = New-Object Windows.Forms.Padding 7, 3, 7, 3
+    $heading = New-Object Windows.Forms.Label
+    $heading.Text = $Title; $heading.AutoSize = $true; $heading.Tag = 'Heading'
+    $heading.Font = New-Object Drawing.Font 'Segoe UI', 11, ([Drawing.FontStyle]::Bold)
+    $heading.Margin = New-Object Windows.Forms.Padding 0, 2, 14, 2
+    $band.Controls.Add($heading)
+    return $band
+}
+
+function Get-TsaPalette([bool]$Dark) {
+    # Match the evergreen and gold tones of the F8 panel. Each semantic colour
+    # has a separate foreground for the light and dark backgrounds.
+    $colors = if ($Dark) {
+        @{
+            Base = '#191f1b'; Panel = '#1d251f'; Field = '#131a16'; Button = '#28332b'
+            Border = '#526452'; Hover = '#384938'; Ink = '#e8eee7'; Accent = '#dfb875'
+            Success = '#87dfae'; Warning = '#ffca7a'; Error = '#ff9c98'; Muted = '#b2c1b6'
+            Primary = '#246743'; PrimaryHover = '#317d54'; Selected = '#443923'
+        }
+    } else {
+        @{
+            Base = '#fafbf8'; Panel = '#e8eddf'; Field = '#ffffff'; Button = '#f4f6ef'
+            Border = '#9caa92'; Hover = '#dee8d2'; Ink = '#21362a'; Accent = '#745319'
+            Success = '#116239'; Warning = '#885600'; Error = '#a12728'; Muted = '#4e604f'
+            Primary = '#1f6543'; PrimaryHover = '#30734e'; Selected = '#f1e4c7'
+        }
+    }
+    foreach ($name in @($colors.Keys)) { $colors[$name] = [Drawing.ColorTranslator]::FromHtml($colors[$name]) }
+    return $colors
+}
+
+function Set-TsaControlColors($Control) {
+    $p = $script:TsaPalette
+    $role = [string]$Control.Tag
+    $Control.ForeColor = $p.Ink
+    if ($Control -is [Windows.Forms.Form] -or $Control -is [Windows.Forms.Panel]) {
+        $Control.BackColor = if ($role -eq 'Section' -or $role -eq 'Journal') { $p.Panel }
+            elseif ($Control -is [Windows.Forms.Form]) { $p.Base } else { $Control.Parent.BackColor }
+        foreach ($child in $Control.Controls) { Set-TsaControlColors $child }
+    } elseif ($Control -is [Windows.Forms.Button] -or $role -eq 'Theme') {
+        $Control.FlatStyle = 'Flat'; $Control.UseVisualStyleBackColor = $false
+        $Control.FlatAppearance.BorderColor = $p.Border
+        $Control.FlatAppearance.MouseOverBackColor = $p.Hover
+        $Control.FlatAppearance.MouseDownBackColor = $p.Border
+        $Control.BackColor = $p.Button
+        switch ($role) {
+            'Primary' {
+                $Control.ForeColor = [Drawing.Color]::White
+                $Control.BackColor = $p.Primary
+                $Control.FlatAppearance.BorderColor = $p.Primary
+                $Control.FlatAppearance.MouseOverBackColor = $p.PrimaryHover
+                $Control.FlatAppearance.MouseDownBackColor = $p.Primary
+            }
+            'Delete' { $Control.ForeColor = $p.Error; $Control.FlatAppearance.BorderColor = $p.Error }
+            'Theme' {
+                $Control.ForeColor = $p.Accent
+                $Control.FlatAppearance.CheckedBackColor = $p.Selected
+                $Control.FlatAppearance.BorderColor = $p.Accent
+            }
+            'LogGrip' { $Control.BackColor = $p.Button; $Control.ForeColor = $p.Muted }
+        }
+    } elseif ($Control -is [Windows.Forms.ComboBox] -or $Control -is [Windows.Forms.NumericUpDown] -or $Control -is [Windows.Forms.RichTextBox]) {
+        $Control.BackColor = $p.Field
+        if ($Control -is [Windows.Forms.ComboBox]) { $Control.FlatStyle = 'Flat' }
+    } else {
+        $Control.BackColor = $Control.Parent.BackColor
+        if ($role -in @('Success','Warning','Muted','Accent')) { $Control.ForeColor = $p[$role] }
+    }
+}
+
+function Add-TsaLogEntry($Entry) {
+    $box = $script:TsaStatus
+    $box.Select($box.TextLength, 0)
+    if ($box.TextLength) { $box.SelectedText = [Environment]::NewLine + [Environment]::NewLine }
+    $box.SelectionColor = $script:TsaPalette.Muted
+    $box.SelectedText = $Entry.Time + '  '
+    $box.SelectionColor = $script:TsaPalette[$Entry.Kind]
+    $box.SelectedText = $Entry.Text
+}
+
+function Show-TsaLog {
+    $script:TsaStatus.Clear()
+    foreach ($entry in $script:TsaLogEntries) { Add-TsaLogEntry $entry }
     $script:TsaStatus.SelectionStart = $script:TsaStatus.TextLength
     $script:TsaStatus.ScrollToCaret()
 }
+
+function Write-TsaStatus([string]$Text, [string]$Kind = 'Ink') {
+    if (-not $Text) { return }
+    $entry = [PSCustomObject]@{ Time = [DateTime]::Now.ToString('HH:mm:ss'); Text = $Text; Kind = $Kind }
+    $null = $script:TsaLogEntries.Add($entry)
+    Add-TsaLogEntry $entry
+    $script:TsaStatus.SelectionStart = $script:TsaStatus.TextLength
+    $script:TsaStatus.ScrollToCaret()
+}
+
+function Update-TsaTheme {
+    $script:TsaPalette = Get-TsaPalette $script:TsaTheme.Checked
+    $script:TsaPreferences.DarkMode = $script:TsaTheme.Checked
+    $script:TsaTheme.Text = if ($script:TsaTheme.Checked) { 'Светлая тема' } else { 'Тёмная тема' }
+    $script:TsaForm.SuspendLayout()
+    try {
+        Set-TsaControlColors $script:TsaForm
+        Show-TsaLog
+    } finally { $script:TsaForm.ResumeLayout($true) }
+}
+
+function Set-TsaInstallIndicators($Package, $Loader) {
+    $mod = $script:TsaPackageIndicator
+    $wg = $script:TsaLoaderIndicator
+    $mod.Tag = 'Muted'; $mod.Text = '●  Мод не проверен'
+    $wg.Tag = 'Muted'; $wg.Text = '●  OpenWG не проверен'
+    $hint = 'Выберите папку игры и версию клиента для проверки файлов.'
+    if ($null -ne $Package) {
+        $mod.Tag = 'Warning'
+        if ($Package.Matches) { $mod.Tag = 'Success'; $mod.Text = '●  Мод установлен' }
+        elseif ($Package.Count -eq 0) { $mod.Text = '●  Мод не установлен' }
+        elseif ($Package.Count -gt 1) { $mod.Text = '●  Несколько пакетов мода' }
+        else { $mod.Text = '●  Пакет мода отличается' }
+        Set-TsaHint $mod $Package.Message
+    } else { Set-TsaHint $mod $hint }
+    if ($null -ne $Loader) {
+        $wg.Tag = 'Warning'
+        if ($Loader.Verified) { $wg.Tag = 'Success'; $wg.Text = '●  OpenWG ' + (Get-TankSessionOpenWGPin).Version + ' проверен' }
+        elseif ($Loader.State -eq 'missing') { $wg.Text = '●  OpenWG не установлен' }
+        elseif ($Loader.State -eq 'multiple') { $wg.Text = '●  Несколько версий OpenWG' }
+        else { $wg.Text = '●  OpenWG требует проверки' }
+        Set-TsaHint $wg $Loader.Message
+    } else { Set-TsaHint $wg $hint }
+    Set-TsaControlColors $mod
+    Set-TsaControlColors $wg
+}
+
 
 function Invoke-TsaAction([scriptblock]$Action) {
     if ($script:TsaBusy) { return }
@@ -98,7 +231,7 @@ function Invoke-TsaAction([scriptblock]$Action) {
     foreach ($control in @($script:TsaBackupDays, $script:TsaRetain, $script:TsaAutoCheck, $script:TsaPrepareF8)) { $control.Enabled = $false }
     $script:TsaForm.UseWaitCursor = $true
     try { & $Action }
-    catch { Write-TsaStatus ('Операция остановлена: ' + $_.Exception.Message) }
+    catch { Write-TsaStatus ('Операция остановлена: ' + $_.Exception.Message) Error }
     finally {
         $script:TsaForm.UseWaitCursor = $false
         $script:TsaProgress.Text = 'Готов к работе'; $script:TsaProgressText = ''
@@ -120,7 +253,7 @@ function Refresh-TsaBackups {
         foreach ($path in @(Get-TankSessionPackageBackups $script:TsaListedGame $script:TsaVersion.Text)) {
             $null = $script:TsaBackups.Items.Add($path)
         }
-    } catch { Write-TsaStatus ('Не удалось прочитать список копий. ' + $_.Exception.Message) }
+    } catch { Write-TsaStatus ('Не удалось прочитать список копий. ' + $_.Exception.Message) Error }
     if ($script:TsaBackups.Items.Count -gt 0) { $script:TsaBackups.SelectedIndex = 0 }
 }
 
@@ -134,15 +267,18 @@ function Save-TsaPreferences {
     $script:TsaPreferences.AutoCheck = $script:TsaAutoCheck.Checked
     $script:TsaPreferences.BackupDays = [int]$script:TsaBackupDays.Value
     $script:TsaPreferences.Retain = [int]$script:TsaRetain.Value
-    try { Save-TankSessionPreferences $script:TsaPreferences } catch { Write-TsaStatus ('Не удалось сохранить настройки менеджера. ' + $_.Exception.Message) }
+    try { Save-TankSessionPreferences $script:TsaPreferences } catch { Write-TsaStatus ('Не удалось сохранить настройки менеджера. ' + $_.Exception.Message) Error }
 }
 
 function Refresh-TsaClientStatus {
+    Set-TsaInstallIndicators $null $null
     $script:TsaDependency.Text = $script:TsaDetection.Message
     if (-not $script:TsaListedGame -or -not $script:TsaVersion.Text) { return }
     try {
         $destination = Get-TankSessionClientFolder $script:TsaListedGame $script:TsaVersion.Text
         $info = Get-TankSessionGamefaceStatus $destination
+        $package = Get-TankSessionPackageStatus $destination $script:TsaVersion.Text $script:TsaBundle
+        Set-TsaInstallIndicators $package $info
         $detail = if ($script:TsaDetection.Version -ceq $script:TsaVersion.Text) {
             $script:TsaDetection.Message
         } else { 'Версия клиента выбрана вручную.' }
@@ -214,7 +350,7 @@ function Start-TsaWorker([ValidateSet('TankSession','OpenWG','Backup')]$Kind) {
         $null = $task.AddArgument($script:TsaBundle.version).AddArgument($script:TsaPreview.Checked)
         $null = $task.AddArgument($script:TsaListedGame).AddArgument([int]$script:TsaBackupDays.Value)
         $script:TsaWorkers[$Kind] = [PSCustomObject]@{ Pipe = $task; Handle = $task.BeginInvoke(); Key = $key; Repeat = $false }
-    } catch { $task.Dispose(); Write-TsaStatus ($Kind + ' — ' + $_.Exception.Message) }
+    } catch { $task.Dispose(); Write-TsaStatus ($Kind + ' — ' + $_.Exception.Message) Error }
 }
 
 function Receive-TsaWorkers {
@@ -231,12 +367,12 @@ function Receive-TsaWorkers {
                     $script:TsaAvailable = $result.Available
                     $script:TsaUpdateButton.Enabled = [bool]$result.Available
                     $script:TsaReleaseUrl = $result.Url
-                    Write-TsaStatus $(if ($result.Available) { 'Доступна версия TankSession ' + $result.Available + '. Нажмите «Скачать и обновить».' } else { 'TankSession: более новой версии в выбранном канале нет.' })
+                    Write-TsaStatus $(if ($result.Available) { 'Доступна версия TankSession ' + $result.Available + '. Нажмите «Скачать и обновить».' } else { 'TankSession: более новой версии в выбранном канале нет.' }) Success
                 }
             } elseif ($kind -eq 'OpenWG' -or $job.Key -ceq ($script:TsaListedGame + '|' + $script:TsaBackupDays.Value)) {
-                Write-TsaStatus $items[-1].Message
+                Write-TsaStatus $items[-1].Message Success
             }
-        } catch { Write-TsaStatus ($kind + ' — ' + $_.Exception.Message) }
+        } catch { Write-TsaStatus ($kind + ' — ' + $_.Exception.Message) Error }
         finally { $job.Pipe.Dispose(); $script:TsaWorkers.Remove($kind) }
         if ($job.Repeat) { Start-TsaWorker $kind }
     }
@@ -273,13 +409,13 @@ function Invoke-TsaPreparation {
             $context = @{ Game = $game; Client = $client; Selection = $plan.ClientSelection }
             $result = Install-TankSessionBundle $PSScriptRoot $game $client $false $before $null $context
         }
-        Write-TsaStatus ('Установлена версия ' + $result.Version + '.')
+        Write-TsaStatus ('Установлена версия ' + $result.Version + '.') Success
         if ($result.HistoryBackup) { Write-TsaStatus ('Копия данных: ' + $result.HistoryBackup) }
         if ($result.Backup) { Write-TsaStatus ('Прежний пакет: ' + $result.Backup) }
     }
     try {
-        if ($plan.Loader) { Write-TsaStatus (Install-TankSessionOpenWG $game $client $progressAction $plan.ClientSelection).Message }
-        if ($plan.Enable) { Write-TsaStatus (Enable-TankSessionF8 $game $client $plan.ClientSelection).Message }
+        if ($plan.Loader) { Write-TsaStatus (Install-TankSessionOpenWG $game $client $progressAction $plan.ClientSelection).Message Success }
+        if ($plan.Enable) { Write-TsaStatus (Enable-TankSessionF8 $game $client $plan.ClientSelection).Message Success }
     } catch {
         if ($script:TsaRestart) {
             $null = [Windows.Forms.MessageBox]::Show($script:TsaForm, ('TankSession обновлён. Подготовка F8 остановлена: ' + $_.Exception.Message), 'Подготовка клиента', 'OK', 'Warning')
@@ -289,10 +425,43 @@ function Invoke-TsaPreparation {
     if ($script:TsaPrepareF8.Checked -and -not $script:TsaRestart) { Write-TsaStatus (Get-TankSessionF8Diagnosis $game $client $script:TsaBundle).Message }
 }
 
-Add-TsaLabel ('TankSession Analytics ' + $script:TsaBundle.version) $true
-Add-TsaLabel ('Клиент: ' + (@($script:TsaBundle.client_versions) -join ', ') +
-    '. ' + $(if ($script:TsaBundle.native_validation -eq 'verified') { 'Игровая проверка записана.' } else { 'Предварительный выпуск: проверка этого пакета в игре ещё не завершена.' }) +
-    ' Закройте игру и просмотр истории перед изменениями.')
+$row = New-TsaRow
+$brand = New-Object Windows.Forms.PictureBox
+$brand.Image = $script:TsaIcon.ToBitmap()
+$brand.SizeMode = 'Zoom'; $brand.Size = New-Object Drawing.Size 40, 40
+$brand.Margin = New-Object Windows.Forms.Padding 0, 0, 10, 0
+$row.Controls.Add($brand)
+$title = New-Object Windows.Forms.Label
+$title.Text = 'TankSession Analytics'; $title.AutoSize = $true
+$title.Font = New-Object Drawing.Font 'Segoe UI', 17, ([Drawing.FontStyle]::Bold)
+$title.Margin = New-Object Windows.Forms.Padding 0, 2, 6, 0
+$row.Controls.Add($title)
+$version = New-Object Windows.Forms.Label
+$version.Text = $script:TsaBundle.version; $version.Tag = 'Accent'; $version.AutoSize = $true
+$version.Margin = New-Object Windows.Forms.Padding 0, 10, 20, 0
+$row.Controls.Add($version)
+$script:TsaTheme = New-Object Windows.Forms.CheckBox
+$script:TsaTheme.Tag = 'Theme'; $script:TsaTheme.Appearance = 'Button'
+$script:TsaTheme.AutoSize = $true; $script:TsaTheme.Checked = $script:TsaPreferences.DarkMode
+$script:TsaTheme.Margin = New-Object Windows.Forms.Padding 0, 2, 8, 0
+$script:TsaTheme.Padding = New-Object Windows.Forms.Padding 6, 3, 6, 3
+Set-TsaHint $script:TsaTheme 'Переключить светлую и тёмную тему менеджера. Выбор сохранится после закрытия.'
+$row.Controls.Add($script:TsaTheme)
+Add-TsaButton $row 'Ярлык на рабочем столе' 'Создаст или обновит ярлык TankSession с иконкой. Открывайте его для запуска без окна терминала.' {
+    Invoke-TsaAction { Write-TsaStatus ('Ярлык менеджера: ' + (New-TankSessionDesktopShortcut $ManagerRoot)) Success }
+}
+Add-TsaLabel ('Клиент ' + (@($script:TsaBundle.client_versions) -join ', ') +
+    '. ' + $(if ($script:TsaBundle.native_validation -eq 'verified') { 'Игровая проверка записана.' } else { 'Предварительный выпуск. Проверка в игре ещё не завершена.' }) +
+    ' Перед изменениями закройте игру и просмотр истории.')
+
+$install = New-TsaSection 'Установка'
+$script:TsaPackageIndicator = New-Object Windows.Forms.Label
+$script:TsaLoaderIndicator = New-Object Windows.Forms.Label
+foreach ($indicator in @($script:TsaPackageIndicator, $script:TsaLoaderIndicator)) {
+    $indicator.AutoSize = $true
+    $indicator.Margin = New-Object Windows.Forms.Padding 8, 3, 8, 2
+    $install.Controls.Add($indicator)
+}
 
 $row = New-TsaRow
 $script:TsaPath = New-Object Windows.Forms.ComboBox
@@ -338,6 +507,8 @@ $script:TsaPrepareF8.AutoSize = $true; $script:TsaPrepareF8.Text = 'Подгот
 Set-TsaHint $script:TsaPrepareF8 'Если поставить галочку, менеджер предложит подготовить окно статистики. При необходимости он установит OpenWG и включит F8.'
 $row.Controls.Add($script:TsaPrepareF8)
 Add-TsaButton $row 'Подготовить / обновить' 'Покажет, что нужно установить или обновить. Изменения начнутся только после вашего подтверждения.' { Invoke-TsaAction { Invoke-TsaPreparation } }
+$script:TsaButtons[-1].Tag = 'Primary'
+$row = New-TsaRow
 Add-TsaButton $row 'Диагностика F8' 'Поможет понять, почему в ангаре не открывается статистика. Результаты проверки мода, OpenWG и настроек появятся в журнале операций.' {
     Invoke-TsaAction { Write-TsaStatus (Get-TankSessionF8Diagnosis $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBundle).Message }
 }
@@ -345,16 +516,19 @@ Add-TsaButton $row 'Удалить мод' 'После подтверждени�
     if ([Windows.Forms.MessageBox]::Show($script:TsaForm, 'Удалить пакеты TankSession из выбранной версии игры? История, настройки и резервные копии сохранятся.', 'Удаление мода', 'YesNo', 'Question') -ne 'Yes') { return }
     Invoke-TsaAction {
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text
-        Write-TsaStatus ('Удалены пакеты: ' + $result.Count + '. Копия: ' + $result.Backup)
+        Write-TsaStatus ('Удалены пакеты: ' + $result.Count + '. Копия: ' + $result.Backup) Success
     }
 }
 
+$script:TsaButtons[-1].Tag = 'Delete'
 Add-TsaButton $row 'Релизы OpenWG' 'Откроет в браузере страницу версий OpenWG. Этот загрузчик нужен для окна статистики по F8.' { Start-Process 'https://gitlab.com/openwg/wot.gameface/-/releases' }
 $script:TsaDependency = New-Object Windows.Forms.Label
 $script:TsaDependency.AutoSize = $true
 $script:TsaDependency.MaximumSize = New-Object Drawing.Size 700, 0
 $script:TsaDependency.AccessibleName = 'Состояние Gameface'
+$script:TsaDependency.Tag = 'Muted'
 $layout.Controls.Add($script:TsaDependency)
+$null = New-TsaSection 'Резервные копии'
 
 $row = New-TsaRow
 $script:TsaBackups = New-Object Windows.Forms.ComboBox
@@ -366,9 +540,15 @@ Add-TsaButton $row 'Вернуть пакет' 'Заменит мод верси
     Invoke-TsaAction {
         if ($script:TsaBackups.SelectedIndex -lt 0) { throw 'Выберите резервную копию пакета.' }
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBackups.Text
-        Write-TsaStatus ('Предыдущий пакет восстановлен. Заменённый пакет сохранён: ' + $result.Backup)
+        Write-TsaStatus ('Предыдущий пакет восстановлен. Заменённый пакет сохранён: ' + $result.Backup) Success
     }
 }
+$script:TsaPath.Add_TextChanged({
+    if ($script:TsaPath.Text -ne $script:TsaListedGame) {
+        Set-TsaInstallIndicators $null $null
+        $script:TsaDependency.Text = 'Подтвердите выбор папки для проверки файлов.'
+    }
+})
 $script:TsaPath.Add_SelectedIndexChanged({ Refresh-TsaGame })
 $script:TsaPath.Add_Validated({ Refresh-TsaGame })
 $script:TsaVersion.Add_SelectedIndexChanged({
@@ -385,7 +565,7 @@ Add-TsaButton $row 'Экспорт / резервная копия…' 'Созд
         $script:TsaArchive = $dialog.FileName
         Invoke-TsaAction {
             $result = Export-TankSessionHistory $script:TsaPath.Text $script:TsaArchive
-            Write-TsaStatus ('Архив сохранён: ' + $result.Path + "`r`nSHA-256: " + $result.Sha256)
+            Write-TsaStatus ('Архив сохранён: ' + $result.Path + "`r`nSHA-256: " + $result.Sha256) Success
         }
     }
     $dialog.Dispose()
@@ -398,13 +578,13 @@ Add-TsaButton $row 'Импортировать снимок…' 'Сначала 
         if ([Windows.Forms.MessageBox]::Show($script:TsaForm, 'Заменить историю и настройки файлами из выбранного снимка? Перед заменой будет создана резервная копия. Бои из двух журналов не объединяются.', 'Импорт истории', 'YesNo', 'Question') -eq 'Yes') {
             Invoke-TsaAction {
                 $result = Import-TankSessionHistory $script:TsaPath.Text $script:TsaArchive
-                Write-TsaStatus ('Восстановлено файлов: ' + $result.Files + '. Предыдущие данные: ' + $result.Backup)
+                Write-TsaStatus ('Восстановлено файлов: ' + $result.Files + '. Предыдущие данные: ' + $result.Backup) Success
             }
         }
     }
     $dialog.Dispose()
 }
-Add-TsaButton $row 'Обновить список копий' 'Заново найдёт копии мода для выбранной версии игры. Вы сможете выбрать одну из них рядом с кнопкой «Вернуть пакет».' { Invoke-TsaAction { Write-TsaStatus 'Список копий обновлён.' } }
+Add-TsaButton $row 'Обновить список копий' 'Заново найдёт копии мода для выбранной версии игры. Вы сможете выбрать одну из них рядом с кнопкой «Вернуть пакет».' { Invoke-TsaAction { Write-TsaStatus 'Список копий обновлён.' Success } }
 
 $row = New-TsaRow
 foreach ($field in @('BackupDays', 'Retain')) {
@@ -436,17 +616,14 @@ Add-TsaButton $row 'Очистить старые автокопии…' 'Пок
         $paths = @(Get-TankSessionPruneCandidates $game $keep)
         if (-not $paths.Count) { Write-TsaStatus 'Старых автокопий для очистки нет.'; return }
         $preview = ('Будут удалены старые автокопии (' + $paths.Count + '):' + [Environment]::NewLine + ($paths -join [Environment]::NewLine))
-        Write-TsaStatus $preview
+        Write-TsaStatus $preview Warning
         if ([Windows.Forms.MessageBox]::Show($script:TsaForm, $preview, 'Очистить старые автокопии?', 'YesNo', 'Warning') -eq 'Yes') {
             Remove-TankSessionPruneCandidates $game $keep $paths
-            Write-TsaStatus ('Удалено автокопий: ' + $paths.Count + '.')
+            Write-TsaStatus ('Удалено автокопий: ' + $paths.Count + '.') Success
         }
     }
 }
-Add-TsaButton $row 'Ярлык на рабочем столе' 'Создаст ярлык для запуска менеджера. После обновления этот же ярлык откроет новую версию.' {
-    Invoke-TsaAction { Write-TsaStatus ('Ярлык менеджера: ' + (New-TankSessionDesktopShortcut $ManagerRoot)) }
-}
-
+$null = New-TsaSection 'Обновления'
 $row = New-TsaRow
 $script:TsaPreview = New-Object Windows.Forms.CheckBox
 $script:TsaPreview.Text = 'Учитывать предварительные версии'; $script:TsaPreview.AutoSize = $true
@@ -469,6 +646,7 @@ Add-TsaButton $row 'Проверить обновления' 'Поищет но�
 Add-TsaButton $row 'Скачать и обновить' 'После подтверждения скачает и установит обновление мода. Менеджер тоже обновится и перезапустится.' { Invoke-TsaAction { Invoke-TsaPreparation } }
 $script:TsaUpdateButton = $script:TsaButtons[-1]
 $script:TsaUpdateButton.Enabled = $false
+$script:TsaUpdateButton.Tag = 'Primary'
 # Disabled WinForms buttons pass mouse movement to their parent row.
 $row.Add_MouseMove({
     $button = $script:TsaUpdateButton
@@ -482,7 +660,7 @@ Add-TsaButton $row 'Страница выпуска' 'Откроет стран�
 
 # A sibling of the scrolling settings panel. WinForms docks it before the Fill control.
 $script:TsaLogPane = New-Object Windows.Forms.TableLayoutPanel
-$script:TsaLogPane.BackColor = [Drawing.SystemColors]::Window
+$script:TsaLogPane.Tag = 'Journal'
 $script:TsaLogPane.Padding = New-Object Windows.Forms.Padding 16
 $script:TsaLogPane.ColumnCount = 1
 $script:TsaLogPane.RowCount = 3
@@ -494,8 +672,30 @@ $logTitle = New-Object Windows.Forms.Label
 $logTitle.Text = 'Журнал операций'
 $logTitle.Font = New-Object Drawing.Font 'Segoe UI', 12, ([Drawing.FontStyle]::Bold)
 $logTitle.AutoSize = $true
-$logTitle.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 4
-$script:TsaLogPane.Controls.Add($logTitle, 0, 0)
+$logHeader = New-Object Windows.Forms.FlowLayoutPanel
+$logHeader.AutoSize = $true; $logHeader.Dock = 'Top'; $logHeader.Margin = New-Object Windows.Forms.Padding 0
+$logTitle.Margin = New-Object Windows.Forms.Padding 0, 3, 10, 6
+$logHeader.Controls.Add($logTitle)
+Add-TsaButton $logHeader 'Копировать' 'Скопировать выделенный текст или весь журнал в буфер обмена. В журнале могут быть личные пути к файлам.' {
+    $value = if ($script:TsaStatus.SelectionLength) { $script:TsaStatus.SelectedText } else { $script:TsaStatus.Text }
+    if ($value) {
+        try { [Windows.Forms.Clipboard]::SetText($value) }
+        catch { Write-TsaStatus ('Не удалось скопировать текст. ' + $_.Exception.Message) Error }
+    }
+}
+Add-TsaButton $logHeader 'Очистить' 'Очистить только журнал операций в этом окне. История боёв и копии сохранятся.' {
+    $script:TsaLogEntries.Clear()
+    $script:TsaStatus.Clear()
+}
+foreach ($button in $logHeader.Controls) {
+    if ($button -is [Windows.Forms.Button]) {
+        $button.Padding = New-Object Windows.Forms.Padding 3, 1, 3, 1
+        $button.Margin = New-Object Windows.Forms.Padding 0, 0, 5, 4
+        $button.Font = New-Object Drawing.Font 'Segoe UI', 9
+    }
+}
+$script:TsaLogPane.Controls.Add($logHeader, 0, 0)
+
 $script:TsaProgress = New-Object Windows.Forms.Label
 $script:TsaProgress.AutoSize = $true; $script:TsaProgress.Text = 'Готов к работе'
 $script:TsaProgress.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 8
@@ -506,11 +706,11 @@ function Update-TsaDownloadProgress([string]$Stage, [long]$Done, [long]$Total) {
     [Windows.Forms.Application]::DoEvents()
 }
 
-$script:TsaStatus = New-Object Windows.Forms.TextBox
+$script:TsaStatus = New-Object Windows.Forms.RichTextBox
+$script:TsaStatus.DetectUrls = $false
 $script:TsaStatus.Multiline = $true; $script:TsaStatus.ReadOnly = $true
 $script:TsaStatus.ScrollBars = 'Vertical'; $script:TsaStatus.Dock = 'Fill'
 $script:TsaStatus.WordWrap = $true
-$script:TsaStatus.BackColor = [Drawing.SystemColors]::Window
 $script:TsaStatus.BorderStyle = 'FixedSingle'
 $script:TsaStatus.Margin = New-Object Windows.Forms.Padding 0
 $script:TsaStatus.AccessibleName = 'Результаты операций'
@@ -613,6 +813,8 @@ $script:TsaLogGrip.Add_KeyDown({
 $script:TsaForm.Controls.Add($script:TsaLogGrip)
 $script:TsaForm.Controls.Add($script:TsaLogPane)
 $script:TsaLogGrip.BringToFront()
+Update-TsaTheme
+$script:TsaTheme.Add_CheckedChanged({ Update-TsaTheme; Save-TsaPreferences })
 $script:TsaForm.Add_FormClosing({ if (-not $_.Cancel -and -not $SmokeTest) { Save-TsaWindowSize } })
 Restore-TsaWindowSize
 $script:TsaForm.Add_ClientSizeChanged({ Update-TsaLogLayout })
@@ -622,7 +824,7 @@ if (-not $script:TsaPath.Text -and -not $SmokeTest) {
     $found = @(Find-TankSessionGames)
     foreach ($path in $found) { $null = $script:TsaPath.Items.Add($path) }
     if ($found.Count -eq 1) { $script:TsaPath.Text = $found[0] }
-    elseif ($found.Count -gt 1) { Write-TsaStatus 'Найдено несколько установок. Выберите игру из списка.' }
+    elseif ($found.Count -gt 1) { Write-TsaStatus 'Найдено несколько установок. Выберите игру из списка.' Warning }
 }
 Refresh-TsaGame $SelectedClient
 $timer = New-Object Windows.Forms.Timer
@@ -636,7 +838,9 @@ $script:TsaForm.Add_Shown({
     if ($script:TsaAutoCheck.Checked) { Start-TsaChecks }
     Start-TsaWorker Backup
 })
-if ($StartupNotice) { Write-TsaStatus $StartupNotice }
+if ($StartupNotice) {
+    Write-TsaStatus $StartupNotice $(if ($StartupNotice.StartsWith('Установлена версия')) { 'Success' } else { 'Warning' })
+}
 
 if ($SmokeTest) {
     [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
@@ -653,5 +857,8 @@ foreach ($job in $script:TsaWorkers.Values) {
     try { $null = $job.Pipe.EndInvoke($job.Handle) } catch { } finally { $job.Pipe.Dispose() }
 }
 $script:TsaHints.Dispose()
+$brand.Image.Dispose()
 $script:TsaForm.Dispose()
+$script:TsaIcon.Dispose()
+$script:TsaIconStream.Dispose()
 if ($null -ne $script:TsaRestart) { $script:TsaRestart }

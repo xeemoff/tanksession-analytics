@@ -157,6 +157,7 @@ $script:TsaDependency = $script:TsaProgress = @{Text=''}
 $script:TsaVersion = @{Text='1.47.0.0';Enabled=$true}
 $script:TsaPath = $script:TsaPreview = $script:TsaBackupDays = $script:TsaRetain = $script:TsaAutoCheck = $script:TsaPrepareF8 = @{Enabled=$true}
 function Refresh-TsaBackups {}
+function Set-TsaInstallIndicators($package, $loader) {}
 function Write-TsaStatus($text) { throw $text }
 Refresh-TsaClientStatus
 $before = $script:TsaDependency.Text

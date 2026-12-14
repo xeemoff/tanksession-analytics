@@ -1,6 +1,8 @@
 # Как опубликовать TankSession Analytics
 
-Текущий кандидат [2.0.0-rc7](releases/v2.0.0-rc7.md) предназначен для клиента 1.47.0.0. Для публикации предварительной версии нужны успешные проверки GitHub Actions. Игровая приёмка RC7 ещё предстоит.
+Текущий кандидат [2.0.0-rc8](releases/v2.0.0-rc8.md) предназначен для клиента 1.47.0.0. Для публикации предварительной версии нужны успешные проверки GitHub Actions. Игровая приёмка RC8 ещё предстоит.
+
+[2.0.0-rc7](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc7) опубликован 14 декабря 2026 года. Пройдены [11 проверок выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49277960269).
 
 [2.0.0-rc6](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc6) опубликован 14 декабря 2026 года. Пройдены [11 проверок выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49274574418).
 

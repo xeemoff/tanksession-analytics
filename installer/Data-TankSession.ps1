@@ -492,6 +492,71 @@ internal static class TankSessionLauncher {
     } finally { $compiler.Dispose(); [IO.File]::Delete($icon) }
 }
 
+function Initialize-TankSessionShellLink {
+    # WScript.Shell can reject paths outside the current Windows ANSI code page.
+    # Use the Unicode shell interface for both reading old links and writing new ones.
+    if ('TankSession.ShellLink' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+
+namespace TankSession {
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    internal class Shortcut {}
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int capacity, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int capacity);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int capacity);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int capacity);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int cmd);
+        void SetShowCmd(int cmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int capacity, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+    }
+
+    public static class ShellLink {
+        public static bool IsManagerLink(string file, string legacy, string launcher) {
+            var link = (IShellLinkW)new Shortcut();
+            try {
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(file, 0);
+                var path = new StringBuilder(32768);
+                var args = new StringBuilder(32768);
+                link.GetPath(path, path.Capacity, IntPtr.Zero, 4); // SLGP_RAWPATH, no resolving
+                link.GetArguments(args, args.Capacity);
+                return args.Length == 0 && (String.Equals(path.ToString(), legacy, StringComparison.OrdinalIgnoreCase)
+                    || String.Equals(path.ToString(), launcher, StringComparison.OrdinalIgnoreCase));
+            } finally { Marshal.FinalReleaseComObject(link); }
+        }
+
+        public static void Create(string file, string target, string directory) {
+            var link = (IShellLinkW)new Shortcut();
+            try {
+                link.SetPath(target);
+                link.SetWorkingDirectory(directory);
+                link.SetIconLocation(target, 0);
+                link.SetDescription("Менеджер TankSession Analytics");
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(file, true);
+            } finally { Marshal.FinalReleaseComObject(link); }
+        }
+    }
+}
+'@
+}
+
 function New-TankSessionDesktopShortcut(
     [string]$ManagerRoot,
     [string]$Desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
@@ -504,13 +569,12 @@ function New-TankSessionDesktopShortcut(
     $path = Join-Path $Desktop 'TankSession Analytics.lnk'
     $target = Join-Path $root 'TankSession Analytics.exe'
     $receipt = Join-Path $root '.tanksession-launcher.sha256'
-    $shell = New-Object -ComObject WScript.Shell
+    Initialize-TankSessionShellLink
     $previous = ''
     if (Test-Path -LiteralPath $path) {
         Assert-TankSessionRegularPath $path
         $previous = Get-TankSessionHash $path
-        $existing = $shell.CreateShortcut($path)
-        if ($existing.Arguments -or $existing.TargetPath -notin @($legacy, $target)) {
+        if (-not [TankSession.ShellLink]::IsManagerLink($path, $legacy, $target)) {
             throw 'Ярлык с таким именем уже существует и указывает в другое место.'
         }
     }
@@ -537,12 +601,7 @@ function New-TankSessionDesktopShortcut(
             [IO.File]::Move($tmpReceipt, $receipt)
             $createdReceipt = $true
         }
-        $shortcut = $shell.CreateShortcut($tmpLink)
-        $shortcut.TargetPath = $target
-        $shortcut.WorkingDirectory = $root
-        $shortcut.IconLocation = $target + ',0'
-        $shortcut.Description = 'Менеджер TankSession Analytics'
-        $shortcut.Save()
+        [TankSession.ShellLink]::Create($tmpLink, $target, $root)
         if ($previous) {
             Assert-TankSessionRegularPath $path
             if ((Get-TankSessionHash $path) -cne $previous) { throw 'Ярлык изменился. Повторите создание.' }
