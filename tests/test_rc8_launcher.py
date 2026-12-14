@@ -127,14 +127,13 @@ $first = New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP
 $second = New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP
 @{First=$first; Second=$second; Events=$events} | ConvertTo-Json -Depth 4 -Compress
 """))
-        self.assertEqual(report['First'], str(self.link))
-        self.assertEqual(report['Second'], str(self.link))
-        self.assertEqual(report['Events'], [
-            {'Id': 0x0002, 'Path': str(self.link)},     # SHCNE_CREATE
-            {'Id': 0x1000, 'Path': str(self.desktop)},  # SHCNE_UPDATEDIR
-            {'Id': 0x2000, 'Path': str(self.link)},     # SHCNE_UPDATEITEM
-            {'Id': 0x1000, 'Path': str(self.desktop)},
-        ])
+        # Windows may expand an 8.3 user profile name in the temp path.
+        for key in ('First', 'Second'):
+            self.assertTrue(Path(report[key]).samefile(self.link))
+        events = report['Events']
+        self.assertEqual([e['Id'] for e in events], [0x0002, 0x1000, 0x2000, 0x1000])
+        for event, path in zip(events, (self.link, self.desktop, self.link, self.desktop)):
+            self.assertTrue(Path(event['Path']).samefile(path), event)
 
     def test_shell_failure_keeps_committed_shortcut_and_launcher(self):
         report = json.loads(self.run_ps("""

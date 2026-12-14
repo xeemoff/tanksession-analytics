@@ -421,3 +421,18 @@ $surface.Dispose()
             self.assertEqual(result['Available'], expected)
             self.assertEqual(result['Url'], 'https://github.com/xeemoff/tanksession-analytics/releases/tag/v' + expected)
         self.assertEqual(self.good("Compare-TankSessionSemVer (ConvertTo-TankSessionSemVer '2.0.0') (ConvertTo-TankSessionSemVer '2.0.0-rc.10')"), '1')
+
+    def test_numbered_release_candidates_use_numeric_order_and_original_asset_name(self):
+        results = json.loads(self.good("""
+$releases = foreach ($v in @('2.0.0-rc10', '2.0.0-rc9')) {
+    [PSCustomObject]@{ tag_name = 'v' + $v; draft = $false; prerelease = $true
+        assets = @(@{name = 'TankSession_Analytics_' + $v + '_Windows.zip'; state = 'uploaded'}) }
+}
+@(
+    Select-TankSessionUpdate $releases '2.0.0-rc9' $true
+    Select-TankSessionUpdate $releases '2.0.0-rc10' $true
+    Select-TankSessionUpdate $releases '2.0.0-rc9' $false
+) | ConvertTo-Json -Compress
+"""))
+        self.assertEqual([row['Available'] for row in results], ['2.0.0-rc10', None, None])
+        self.assertTrue(results[0]['Url'].endswith('/tag/v2.0.0-rc10'))

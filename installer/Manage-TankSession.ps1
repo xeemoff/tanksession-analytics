@@ -318,6 +318,10 @@ function ConvertTo-TankSessionSemVer([string]$Value) {
     $match = $Matches
     $pre = @()
     if ($match.ContainsKey(4)) { $pre = @($match[4].Split('.')) }
+    # Order published rc9, rc10, ... by number. Keep Text unchanged for URLs and assets.
+    if ($pre.Count -eq 1 -and $pre[0] -cmatch '^rc(0|[1-9][0-9]*)$') {
+        $pre = @('rc', $Matches[1])
+    }
     foreach ($part in $pre) { if ($part -match '^0[0-9]+$') { throw 'Некорректный числовой идентификатор версии.' } }
     return [PSCustomObject]@{ Major = [long]$match[1]; Minor = [long]$match[2]; Patch = [long]$match[3]; Pre = $pre; Text = $Value }
 }
