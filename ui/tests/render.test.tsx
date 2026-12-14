@@ -35,6 +35,17 @@ test('the chart preserves gaps instead of connecting unknown damage', () => {
   assert.equal((html.match(/<circle /g) || []).length, 2);
 });
 
+test('the selected marker and its stroke fit the final slot of a dense trend', () => {
+  const series = Array.from({ length: 60 }, (_, i) => ({ battle: i + 10, avg_damage: 1200, known_damage: 10 }));
+  const html = renderToStaticMarkup(<Trend series={series} windowSize={10} />);
+  const markers = html.match(/<circle [^>]+>/g) || [];
+  assert.equal(markers.length, series.length);
+  const last = markers[markers.length - 1];
+  const attr = (key: string) => Number(last.match(new RegExp(' ' + key + '="([^"]+)"'))?.[1]);
+  assert.equal(attr('cx'), 714);
+  assert(attr('cx') + attr('r') + attr('stroke-width') / 2 <= 720);
+});
+
 test('single zero damage and unknown damage are visually distinct', () => {
   const html = renderToStaticMarkup(<DamageBars points={[
     { battle: 1, damage: 0, outcome: 'loss' },

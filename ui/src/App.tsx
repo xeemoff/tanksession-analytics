@@ -81,7 +81,10 @@ export function Trend({ series, windowSize, light = false }: { series: Snapshot[
   const upper = max + range * 0.15;
   // Each point is centred in its own HTML button, including the two end points.
   // The embedded renderer only has to draw the SVG, never route input to it.
-  const x = (index: number) => (index + 0.5) * 720 / series.length;
+  const slotWidth = 720 / series.length;
+  const x = (index: number) => (index + 0.5) * slotWidth;
+  // Reserve half the selection stroke at both edges, even with 60 samples.
+  const selectedRadius = Math.min(7, slotWidth / 2 - 1);
   const ink = light ? '#85500f' : '#ffcf78';
   const surface = light ? '#f6f8ec' : '#1e261f';
   const y = (value: number) => 138 - (value - lower) * (122 / (upper - lower));
@@ -106,7 +109,7 @@ export function Trend({ series, windowSize, light = false }: { series: Snapshot[
         {series.map((point, index) => {
           if (point.avg_damage === null) return null;
           const selected = point === active;
-          return <circle key={point.battle} cx={x(index)} cy={y(point.avg_damage)} r={selected ? 7 : series.length > 36 ? 3 : 5}
+          return <circle key={point.battle} cx={x(index)} cy={y(point.avg_damage)} r={selected ? selectedRadius : series.length > 36 ? 3 : 5}
             fill={selected ? ink : surface} stroke={selected ? (light ? '#42280a' : '#fff3d0') : ink} strokeWidth={selected ? 2 : 2.5} />;
         })}
       </svg>
