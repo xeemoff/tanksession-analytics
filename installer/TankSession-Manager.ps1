@@ -28,12 +28,14 @@ $script:TsaChangingGame = $false
 $script:TsaShown = $false
 $script:TsaForm = New-Object Windows.Forms.Form
 $script:TsaForm.Text = 'TankSession Analytics — управление'
-$script:TsaForm.Size = New-Object Drawing.Size 860, 780
-$script:TsaForm.MinimumSize = New-Object Drawing.Size 760, 680
 $script:TsaForm.StartPosition = 'CenterScreen'
 $script:TsaForm.Font = New-Object Drawing.Font 'Segoe UI', 10
 $script:TsaForm.BackColor = [Drawing.Color]::FromArgb(246, 248, 251)
 $script:TsaForm.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
+$work = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+$scale = $script:TsaForm.CurrentAutoScaleDimensions.Width / 96.0
+$script:TsaForm.MinimumSize = New-Object Drawing.Size ([Math]::Min(760, $work.Width)), ([Math]::Min(540, $work.Height))
+$script:TsaForm.Size = New-Object Drawing.Size ([Math]::Min([int](1240 * $scale), $work.Width)), ([Math]::Min([int](840 * $scale), $work.Height))
 
 $layout = New-Object Windows.Forms.TableLayoutPanel
 $layout.Dock = 'Fill'; $layout.Padding = New-Object Windows.Forms.Padding 22
@@ -81,7 +83,9 @@ function Add-TsaButton($Row, [string]$Text, [string]$Hint, [scriptblock]$Action)
 }
 
 function Write-TsaStatus([string]$Text) {
-    $script:TsaStatus.AppendText($Text + [Environment]::NewLine + [Environment]::NewLine)
+    # Keep the last line of the message, rather than an empty line, at the caret.
+    if ($script:TsaStatus.TextLength) { $Text = [Environment]::NewLine + [Environment]::NewLine + $Text }
+    $script:TsaStatus.AppendText($Text)
     $script:TsaStatus.SelectionStart = $script:TsaStatus.TextLength
     $script:TsaStatus.ScrollToCaret()
 }
@@ -334,7 +338,7 @@ $script:TsaPrepareF8.AutoSize = $true; $script:TsaPrepareF8.Text = 'Подгот
 Set-TsaHint $script:TsaPrepareF8 'Если поставить галочку, менеджер предложит подготовить окно статистики. При необходимости он установит OpenWG и включит F8.'
 $row.Controls.Add($script:TsaPrepareF8)
 Add-TsaButton $row 'Подготовить / обновить' 'Покажет, что нужно установить или обновить. Изменения начнутся только после вашего подтверждения.' { Invoke-TsaAction { Invoke-TsaPreparation } }
-Add-TsaButton $row 'Диагностика F8' 'Поможет понять, почему в ангаре не открывается статистика. Результаты проверки мода, OpenWG и настроек появятся внизу.' {
+Add-TsaButton $row 'Диагностика F8' 'Поможет понять, почему в ангаре не открывается статистика. Результаты проверки мода, OpenWG и настроек появятся в журнале операций.' {
     Invoke-TsaAction { Write-TsaStatus (Get-TankSessionF8Diagnosis $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBundle).Message }
 }
 Add-TsaButton $row 'Удалить мод' 'После подтверждения удалит TankSession из выбранной версии игры. История боёв, настройки и резервные копии сохранятся.' {
@@ -476,9 +480,26 @@ $row.Add_MouseMove({
 $row.Add_MouseLeave({ $script:TsaHints.SetToolTip($this, '') })
 Add-TsaButton $row 'Страница выпуска' 'Откроет страницу TankSession на GitHub в браузере. Там можно прочитать об изменениях и скачать файлы вручную.' { Start-Process $script:TsaReleaseUrl }
 
+# A sibling of the scrolling settings panel. WinForms docks it before the Fill control.
+$script:TsaLogPane = New-Object Windows.Forms.TableLayoutPanel
+$script:TsaLogPane.BackColor = [Drawing.SystemColors]::Window
+$script:TsaLogPane.Padding = New-Object Windows.Forms.Padding 16
+$script:TsaLogPane.ColumnCount = 1
+$script:TsaLogPane.RowCount = 3
+$null = $script:TsaLogPane.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle 'Percent', 100))
+$null = $script:TsaLogPane.RowStyles.Add((New-Object Windows.Forms.RowStyle 'AutoSize'))
+$null = $script:TsaLogPane.RowStyles.Add((New-Object Windows.Forms.RowStyle 'AutoSize'))
+$null = $script:TsaLogPane.RowStyles.Add((New-Object Windows.Forms.RowStyle 'Percent', 100))
+$logTitle = New-Object Windows.Forms.Label
+$logTitle.Text = 'Журнал операций'
+$logTitle.Font = New-Object Drawing.Font 'Segoe UI', 12, ([Drawing.FontStyle]::Bold)
+$logTitle.AutoSize = $true
+$logTitle.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 4
+$script:TsaLogPane.Controls.Add($logTitle, 0, 0)
 $script:TsaProgress = New-Object Windows.Forms.Label
 $script:TsaProgress.AutoSize = $true; $script:TsaProgress.Text = 'Готов к работе'
-$layout.Controls.Add($script:TsaProgress)
+$script:TsaProgress.Margin = New-Object Windows.Forms.Padding 0, 0, 0, 8
+$script:TsaLogPane.Controls.Add($script:TsaProgress, 0, 1)
 function Update-TsaDownloadProgress([string]$Stage, [long]$Done, [long]$Total) {
     $script:TsaProgress.Text = $Stage + $(if ($Total -gt 0) { ' — ' + [Math]::Floor(100 * $Done / $Total) + '%' } else { '…' })
     if ($Stage -cne $script:TsaProgressText) { Write-TsaStatus ($Stage + '…'); $script:TsaProgressText = $Stage }
@@ -488,9 +509,34 @@ function Update-TsaDownloadProgress([string]$Stage, [long]$Done, [long]$Total) {
 $script:TsaStatus = New-Object Windows.Forms.TextBox
 $script:TsaStatus.Multiline = $true; $script:TsaStatus.ReadOnly = $true
 $script:TsaStatus.ScrollBars = 'Vertical'; $script:TsaStatus.Dock = 'Fill'
-$script:TsaStatus.MinimumSize = New-Object Drawing.Size 680, 120
+$script:TsaStatus.WordWrap = $true
+$script:TsaStatus.BackColor = [Drawing.SystemColors]::Window
+$script:TsaStatus.BorderStyle = 'FixedSingle'
+$script:TsaStatus.Margin = New-Object Windows.Forms.Padding 0
 $script:TsaStatus.AccessibleName = 'Результаты операций'
-$layout.Controls.Add($script:TsaStatus)
+$script:TsaLogPane.Controls.Add($script:TsaStatus, 0, 2)
+
+function Update-TsaLogLayout {
+    $form = $script:TsaForm
+    $pane = $script:TsaLogPane
+    if ($form.WindowState -eq 'Minimized') { return }
+    $size = $form.ClientSize
+    $scale = $form.CurrentAutoScaleDimensions.Width / 96.0
+    $form.SuspendLayout()
+    try {
+        if ($size.Width -ge 1100 * $scale) {
+            # Reserve space for the existing rows of settings, even near the breakpoint.
+            $pane.Dock = 'Right'
+            $pane.Width = [int][Math]::Min($size.Width - 780 * $scale, [Math]::Min(500 * $scale, $size.Width * 0.33))
+        } else {
+            $pane.Dock = 'Bottom'
+            $pane.Height = [int][Math]::Min($size.Height * 0.45, [Math]::Max(190 * $scale, $size.Height * 0.30))
+        }
+    } finally { $form.ResumeLayout($true) }
+}
+$script:TsaForm.Controls.Add($script:TsaLogPane)
+$script:TsaForm.Add_ClientSizeChanged({ Update-TsaLogLayout })
+Update-TsaLogLayout
 Write-TsaStatus '«Подготовить / обновить» покажет изменения для выбранного клиента и запросит подтверждение. «Диагностика F8» покажет пакет, загрузчик, настройки и результат последнего запуска игры.'
 if (-not $script:TsaPath.Text -and -not $SmokeTest) {
     $found = @(Find-TankSessionGames)
@@ -505,6 +551,7 @@ $timer.Add_Tick({ Receive-TsaWorkers })
 $script:TsaForm.Add_Activated({ if ($script:TsaShown -and -not $script:TsaBusy) { Refresh-TsaClientStatus } })
 $script:TsaForm.Add_Shown({
     $script:TsaShown = $true
+    $script:TsaStatus.ScrollToCaret()
     $timer.Start()
     if ($script:TsaAutoCheck.Checked) { Start-TsaChecks }
     Start-TsaWorker Backup
