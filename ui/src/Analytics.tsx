@@ -1,7 +1,7 @@
 import { Button } from './Button';
 import { useState } from 'react';
 import { AnalysisGroup, Analytics, Snapshot, TotalMetric } from './contracts';
-import { formatNumber } from './format';
+import { formatNumber, mapGroupLabel } from './format';
 import { vehicleLabel } from './vehicleLabel';
 import { nationLabels, VehicleCollection } from './VehicleCards';
 
@@ -193,7 +193,10 @@ export function AnalyticsView({ snapshot, onSelectVehicle }: { snapshot: Snapsho
           <div className="section-heading"><div><h2>Результаты в контексте</h2><p className="section-description">Наблюдаемые группы внутри выбранной истории</p></div>
             <div className="insight-switch" role="group" aria-label="Срез результатов">{(Object.keys(dimensionLabels) as Array<keyof Analytics['dimensions']>).map(key => <Button type="button" key={key} hint={dimensionHints[key]} aria-pressed={dimension === key} className={dimension === key ? 'active' : ''} onClick={() => setDimension(key)}>{dimensionLabels[key]}</Button>)}</div></div>
           <Coverage samples={analytics.coverage[dimensionCoverage[dimension]]} total={snapshot.summary.battles} label="Признак известен" />
-          <GroupChart key={dimension} groups={analytics.dimensions[dimension].map(group => dimension === 'nations' && nationLabels[group.key] ? { ...group, label: nationLabels[group.key] } : group)} title={dimensionLabels[dimension]} />
+          <GroupChart key={dimension} groups={analytics.dimensions[dimension].map(group => {
+            if (dimension === 'maps') return { ...group, label: mapGroupLabel(group.key, analytics.dimensions.maps) };
+            return dimension === 'nations' && nationLabels[group.key] ? { ...group, label: nationLabels[group.key] } : group;
+          })} title={dimensionLabels[dimension]} />
           <p className="trend-note">Неизвестные характеристики сохранены отдельной группой. «Другие» объединяет группы за пределом списка. Состав техники, режимы и условия боёв могут отличаться.</p>
         </>}
   </section>;

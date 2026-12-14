@@ -1,7 +1,7 @@
 import { Button } from './Button';
 import { ReactNode, useState } from 'react';
 import { ExtendedMetrics, Snapshot } from './contracts';
-import { formatNumber, signed, timeLabel } from './format';
+import { formatNumber, mapGroupLabel, signed, timeLabel } from './format';
 
 export function EconomyMetrics({ fields, battles }: { fields: ExtendedMetrics['fields']; battles: number }) {
   const rows: Array<{ key: keyof ExtendedMetrics['fields']; label: string; detail: string }> = [
@@ -30,11 +30,15 @@ export function ExtendedMetricsView({ snapshot }: { snapshot: Snapshot }) {
   const percent = (value: number | null) => value === null ? '—' : formatNumber(value, 1) + '%';
   const pages = Math.max(1, Math.ceil(metrics.maps.length / 5));
   const current = Math.min(page, pages - 1);
+  const mappedBattles = metrics.maps.reduce((sum, row) => sum + row.summary.battles, 0);
   return <section className="extended-metrics" aria-label="Дополнительные показатели">
     <div className="insight-switch" role="group" aria-label="Группа показателей">
       <Button type="button" hint="Покажет выживаемость, долю попаданий и пробитий, а также среднее число уничтоженных машин за бой." className={tab === 'combat' ? 'active' : ''} aria-pressed={tab === 'combat'} onClick={() => setTab('combat')}>Бой и стрельба</Button>
       <Button type="button" hint="Покажет средний базовый и бонусный опыт, а также кредиты до и после расходов за бой." className={tab === 'economy' ? 'active' : ''} aria-pressed={tab === 'economy'} onClick={() => setTab('economy')}>Опыт и кредиты</Button>
-      <Button type="button" hint="Покажет число боёв, долю побед и средний урон на каждой известной карте." className={tab === 'maps' ? 'active' : ''} aria-pressed={tab === 'maps'} onClick={() => setTab('maps')}>Карты</Button>
+      <Button type="button" hint="Покажет до 12 карт с наибольшим числом боёв, долю побед и средний урон на каждой из них." className={tab === 'maps' ? 'active' : ''} aria-pressed={tab === 'maps'} onClick={() => { setTab('maps'); setPage(0); }}>Карты</Button>
+      {tab === 'maps' && <span className="map-coverage" data-hint="Учитываются все страницы таблицы. Бои без карты остаются в общей статистике.">
+        {'Боёв в таблице · ' + formatNumber(mappedBattles) + ' из ' + formatNumber(snapshot.summary.battles)}
+      </span>}
     </div>
     {tab === 'combat' && <div className="detail-grid">
       {metric('Уничтожено в среднем', formatNumber(metrics.fields.kills.average, 2), metrics.fields.kills.samples, 'По известным значениям.')}
@@ -46,7 +50,11 @@ export function ExtendedMetricsView({ snapshot }: { snapshot: Snapshot }) {
     {tab === 'maps' && <>
       {metrics.maps.length === 0 ? <div className="chart-empty"><strong>Карты ещё не определены</strong><span>Записи без карты остаются в общей истории.</span></div> : <div className="history-table compact-summary" role="table" aria-label="Результаты по картам">
         <div className="history-row history-head" role="row"><span role="columnheader">Карта</span><span role="columnheader">Бои</span><span role="columnheader">Побед, %</span><span role="columnheader">Ср. урон</span></div>
-        {metrics.maps.slice(current * 5, (current + 1) * 5).map(row => <div key={row.label} className="history-row" role="row"><span role="cell">{row.label}</span><span role="cell">{row.summary.battles}</span><span role="cell">{formatNumber(row.summary.win_rate, 1)}</span><span role="cell">{formatNumber(row.summary.avg_damage)}</span></div>)}
+        {metrics.maps.slice(current * 5, (current + 1) * 5).map(row => <div key={row.label} className="history-row" role="row">
+          <span role="cell">{mapGroupLabel(row.label, snapshot.analytics?.dimensions.maps)}</span>
+          <span role="cell">{row.summary.battles}</span><span role="cell">{formatNumber(row.summary.win_rate, 1)}</span>
+          <span role="cell">{formatNumber(row.summary.avg_damage)}</span>
+        </div>)}
       </div>}
       <div className="page-controls">
         <Button type="button" hint={current === 0 ? 'Вы уже на первой странице списка карт.' : 'Покажет предыдущую страницу списка карт.'} aria-label="Предыдущая страница карт" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</Button>
@@ -54,7 +62,9 @@ export function ExtendedMetricsView({ snapshot }: { snapshot: Snapshot }) {
         <Button type="button" hint={current + 1 >= pages ? 'Вы уже на последней странице списка карт.' : 'Покажет следующую страницу списка карт.'} aria-label="Следующая страница карт" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Далее</Button>
       </div>
     </>}
-    <p className="trend-note">У каждой метрики своя полнота данных. Тире — поле не получено; ноль — известное значение. Показатели не восстанавливаются по косвенным признакам.</p>
+    <p className="trend-note">{tab === 'maps'
+      ? 'В таблице до 12 карт с наибольшим числом боёв. Бои без карты входят в общий итог. Если название неизвестно, показан номер карты.'
+      : 'У каждой метрики своя полнота данных. Тире означает, что игра не передала значение. Ноль учитывается в расчёте.'}</p>
   </section>;
 }
 

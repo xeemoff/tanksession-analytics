@@ -44,6 +44,25 @@ def snapshot(rows, now=NOW, **selection):
 
 
 class AnalyticsV2Tests(unittest.TestCase):
+    def test_summary_kill_mean_keeps_hundredths_for_known_battles_only(self):
+        counts = [2] * 5 + [1] * 7 + [0] + [None] * 3
+        result = snapshot([row(i, kills=count) for i, count in enumerate(counts)])
+        self.assertEqual(result['metrics']['fields']['kills'], {'samples': 13, 'average': 1.31})
+
+    def test_map_keys_join_the_latest_known_label_in_the_same_selection(self):
+        rows = [row(0, map='arena:14', map_label=u'Старое имя'),
+                row(1, map='arena:14', map_label=u'Карта A'),
+                row(2, map='arena:14', map_label=None),
+                row(3, map='arena:65550', map_label=u'Карта A'),
+                row(4, map=None, map_label=None),
+                row(5, map='arena:14', account_id='other', map_label=u'Другая карта')]
+        result = snapshot(rows)
+        maps = result['metrics']['maps']
+        names = dict((item['key'], item['label']) for item in result['analytics']['dimensions']['maps'])
+        self.assertEqual([(item['label'], names[item['label']], item['summary']['battles'])
+                          for item in maps], [('arena:14', u'Карта A', 3), ('arena:65550', u'Карта A', 1)])
+        self.assertEqual(result['summary']['battles'], 5)
+
     def test_dimensions_keep_unknown_rows_and_exclude_foreign_accounts(self):
         rows = [row(0), row(1, vehicle='Another', vehicle_id='type:513', vehicle_tier=8,
                             vehicle_class='SPG', map='arena:22', map_label=u'Карта Б'),

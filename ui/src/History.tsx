@@ -2,7 +2,7 @@ import { Button } from './Button';
 import { useEffect, useState, type ReactNode } from 'react';
 import { HistoryBattle, HistorySort, Selection, Snapshot } from './contracts';
 import { OutcomeLabel } from './OutcomeLabel';
-import { formatNumber, timeLabel } from './format';
+import { formatNumber, mapLabel, timeLabel } from './format';
 import { vehicleLabel } from './vehicleLabel';
 import { metadataLabel } from './VehicleCards';
 
@@ -27,7 +27,7 @@ function BattleDetails({ battle, onBack }: { battle: HistoryBattle; onBack: () =
       {tab === 'battle' ? <>
         {item('Исход', <OutcomeLabel outcome={battle.outcome} />)}
         {item('Урон', formatNumber(battle.damage))}
-        {item('Карта', battle.map_label || battle.map || '—')}
+        {item('Карта', mapLabel(battle.map_label || battle.map))}
         {item('Уничтожено', formatNumber(battle.kills ?? null))}
         {item('Выжил', battle.survived === undefined || battle.survived === null ? '—' : battle.survived ? 'Да' : 'Нет')}
         {item('Выстрелы / попадания / пробития', [battle.shots, battle.direct_hits, battle.penetrations].map(v => formatNumber(v ?? null)).join(' / '))}

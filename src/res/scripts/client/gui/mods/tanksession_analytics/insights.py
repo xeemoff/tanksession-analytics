@@ -16,8 +16,8 @@ MAX_DIMENSION_GROUPS = 24
 MAX_ECONOMY_VEHICLES = 64
 
 
-def _mean(values):
-    return round(sum(values) / len(values), 1) if values else None
+def _mean(values, digits=1):
+    return round(sum(values) / len(values), digits) if values else None
 
 
 def _median(values):
@@ -34,7 +34,8 @@ def build_metrics(records):
     fields = {}
     for name in ('kills', 'xp_base', 'xp_bonus', 'credits_gross', 'credits_net'):
         values = [row[name] for row in records if row.get(name) is not None]
-        fields[name] = {'samples': len(values), 'average': _mean(values)}
+        # The summary displays kills to hundredths. Round only at that precision.
+        fields[name] = {'samples': len(values), 'average': _mean(values, 2 if name == 'kills' else 1)}
     survivors = [row['survived'] for row in records
                  if isinstance(row.get('survived'), bool)]
 

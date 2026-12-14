@@ -7,6 +7,22 @@ export function signed(value: number | null, suffix = ''): string {
   if (value === null) return '—';
   return (value > 0 ? '+' : '') + formatNumber(value, 1) + suffix;
 }
+export function mapLabel(value?: string | null): string {
+  if (!value) return '—';
+  if (value === 'unknown') return 'Карта неизвестна';
+  return value.replace(/^arena:(\d+)$/, 'Карта №$1');
+}
+
+// Summary rows carry the full map key in "label". The same snapshot has the
+// observed names for these keys, including maps outside the current history page.
+export function mapGroupLabel(key: string, groups: ReadonlyArray<{ key: string; label: string }> = []): string {
+  const name = groups.find(group => group.key === key)?.label;
+  if (!name || name === key) return mapLabel(key);
+  if (groups.some(group => group.key !== key && group.label === name)) {
+    return name + ' · ' + key.replace(/^arena:(\d+)$/, '№$1');
+  }
+  return name;
+}
 export function timeLabel(timestamp: number): string {
   const date = new Date(timestamp * 1000);
   const pad = (value: number) => value < 10 ? '0' + value : String(value);

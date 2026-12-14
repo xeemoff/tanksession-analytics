@@ -8,10 +8,23 @@ import { SnapshotView } from '../src/App';
 import { AnalysisGroup, parseSnapshot, Snapshot } from '../src/contracts';
 import { ReportsView, reportRange } from '../src/Reports';
 import { VehicleCard } from '../src/VehicleCards';
+import { mapGroupLabel, mapLabel } from '../src/format';
 
 function fixture(name = 'analytics_v2'): Snapshot {
   return JSON.parse(readFileSync('../sample_data/ui/' + name + '.json', 'utf8')) as Snapshot;
 }
+
+test('map captions use the full key and distinguish shared names without guessing missing ones', () => {
+  const maps = [{ key: 'arena:14', label: 'Плато' }, { key: 'arena:65550', label: 'Плато' },
+    { key: 'arena:2', label: 'Озеро' }, { key: 'arena:7', label: 'arena:7' }];
+  assert.equal(mapGroupLabel('arena:14', maps), 'Плато · №14');
+  assert.equal(mapGroupLabel('arena:65550', maps), 'Плато · №65550');
+  assert.equal(mapGroupLabel('arena:2', maps), 'Озеро');
+  assert.equal(mapGroupLabel('arena:7', maps), 'Карта №7');
+  assert.equal(mapGroupLabel('arena:14'), 'Карта №14');
+  assert.equal(mapGroupLabel('arena:131086', maps), 'Карта №131086');
+  assert.equal(mapLabel(null), '—');
+});
 
 test('real 2.0 snapshots preserve metadata, complete UTC calendars, signed totals and reports', () => {
   const value = parseSnapshot(fixture());

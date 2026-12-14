@@ -358,6 +358,8 @@ input.is-disabled { opacity: 0.6; }
 .goal-navigation > span { margin: 0 5px; font-size: 11px; }
 .compact-summary .history-row > span { width: 20%; flex-shrink: 0; justify-content: flex-end; }
 .compact-summary .history-row > span:first-child { flex: 1 1 0; width: auto; justify-content: flex-start; padding-right: 10px; }
+.extended-metrics .insight-switch { flex-wrap: wrap; align-items: center; }
+.map-coverage { margin-left: auto; padding: 6px 0 6px 10px; font-size: 14px; font-weight: 600; }
 .session-verdict { display: block; color: #e5d6ab; font-size: 15px; line-height: 22px; margin: 12px 0; }
 .session-comparison .history-row { min-height: 43px; }
 .summary-tabs { margin-top: 0; margin-bottom: 10px; }

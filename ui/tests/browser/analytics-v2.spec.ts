@@ -38,6 +38,32 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: 'test-results/hangar-v2-' + name + '.png', fullPage: true, animations: 'disabled' });
 }
 
+test('summary maps use the names in analytics and count all pages, including unnamed maps', async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 800 });
+  const { original } = await serveFixture(page);
+  // Six rows across two pages. The remaining battles have no map in the table.
+  const maps = original.metrics!.maps;
+  const summary = { ...maps[0].summary, battles: 1, known_outcomes: 1, wins: 1, damage_samples: 1 };
+  maps.forEach(row => { row.summary = summary; });
+  for (let id = 4; id <= 6; id++) maps.push({ label: 'arena:' + id, summary });
+  await page.goto('/?demo=1');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Сводка').click();
+  await button('Показатели').click();
+  await button('Карты').click();
+  const table = page.getByRole('table', { name: 'Результаты по картам' });
+  await expect(table).toContainText('Учебная карта А');
+  await expect(table).toContainText('Карта №5');
+  await expect(table).not.toContainText('arena:');
+  const coverage = page.locator('.map-coverage');
+  await expect(coverage).toHaveText('Боёв в таблице · 6 из ' + original.summary.battles);
+  await button('Следующая страница карт').click();
+  await expect(table).toContainText('Карта №6');
+  await expect(coverage).toHaveText('Боёв в таблице · 6 из ' + original.summary.battles);
+  await button('Предыдущая страница карт').click();
+  await expect(table).toContainText('Учебная карта А');
+});
+
 test('2.0 analytics explores metadata, ordered observations, UTC activity and honest vehicle cards', async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 800 });
   await serveFixture(page);
