@@ -109,10 +109,15 @@ $form = $script:TsaForm
 $form.TopLevel = $false
 $pane = $script:TsaLogPane
 $log = $script:TsaStatus
-# WinForms ignores AutoScrollPosition until a handle exists.
-$null = $form.Handle
-$null = $layout.Handle
-$null = $log.Handle
+# Off-screen parent allows widths beyond the runner's desktop. AutoScrollPosition
+# requires created controls, which a hidden form's native handle alone does not create.
+$surface = New-Object Windows.Forms.Panel
+$surface.Size = New-Object Drawing.Size 2000, 1000
+$surface.Controls.Add($form)
+$form.Visible = $true
+$surface.CreateControl()
+[Windows.Forms.Application]::DoEvents()
+$timer.Stop()
 $layout.AutoScrollMinSize = New-Object Drawing.Size 0, 1600
 Write-TsaStatus ('long path ' + ('abc' * 100))
 Update-TsaDownloadProgress 'Download' 3 4
@@ -122,18 +127,21 @@ $scale = $form.CurrentAutoScaleDimensions.Width / 96.0
 foreach ($width in @(1224, 830, 1224)) {
     $form.ClientSize = New-Object Drawing.Size ([int]($width * $scale)), 620
     $form.PerformLayout()
+    $layout.PerformLayout()
     $pane.PerformLayout()
     $layout.AutoScrollPosition = New-Object Drawing.Point 0, 320
-    if ($layout.AutoScrollPosition.Y -ge 0) { throw 'Settings did not scroll' }
+    if ($layout.AutoScrollPosition.Y -ge 0) {
+        throw "Settings did not scroll at $width. Created $($layout.Created), display $($layout.DisplayRectangle), panel $($layout.Bounds)"
+    }
     if (-not $form.ClientRectangle.Contains($pane.Bounds) -or $layout.Bounds.IntersectsWith($pane.Bounds)) {
         throw "Panel clipped or overlapped at $width"
     }
     if ($width -eq 830) {
-        if ($pane.Top -ne $layout.Bottom -or $pane.Width -ne $form.ClientSize.Width) { throw 'Expected bottom log' }
-    } elseif ($pane.Left -ne $layout.Right -or $pane.Height -ne $form.ClientSize.Height) { throw 'Expected side log' }
+        if ($pane.Top -ne $layout.Bottom -or $pane.Width -ne $form.ClientSize.Width) { throw "Expected bottom log. Panel $($pane.Bounds), settings $($layout.Bounds)" }
+    } elseif ($pane.Left -ne $layout.Right -or $pane.Height -ne $form.ClientSize.Height) { throw "Expected side log. Panel $($pane.Bounds), settings $($layout.Bounds)" }
     if (-not $pane.ClientRectangle.Contains($log.Bounds) -or $log.Height -lt 80 -or $log.Width -lt 240 -or
             -not $pane.ClientRectangle.Contains($script:TsaProgress.Bounds) -or
-            $script:TsaProgress.Bottom -gt $log.Top) { throw "Log or progress clipped at $width" }
+            $script:TsaProgress.Bottom -gt $log.Top) { throw "Clipped at $width. Log $($log.Bounds), status $($script:TsaProgress.Bounds)" }
     if (-not $log.ReadOnly -or -not $log.WordWrap -or $log.ScrollBars -ne 'Vertical' -or
             $log.Text -cne $saved -or -not $log.Text.EndsWith('Last result') -or
             $script:TsaProgress.Text -notlike '*75%') { throw 'Unexpected log or progress content' }
@@ -141,7 +149,7 @@ foreach ($width in @(1224, 830, 1224)) {
 }
 $timer.Dispose()
 $script:TsaHints.Dispose()
-$form.Dispose()
+$surface.Dispose()
 'layout ok'
 """, encoding='utf-8-sig')
         state = self.good("$env:LOCALAPPDATA=%s; & %s -SmokeTest" % (

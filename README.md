@@ -3,7 +3,7 @@
 **Персональная аналитика завершённых боёв для «Мира танков».**
 
 ![Проверки основной ветки](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml/badge.svg?branch=main)
-![Версия](https://img.shields.io/badge/version-2.0.0--rc6-b79b63)
+![Версия](https://img.shields.io/badge/version-2.0.0--rc7-b79b63)
 ![Python](https://img.shields.io/badge/Python-2.7%20%7C%203.9%2B-3776ab)
 ![React](https://img.shields.io/badge/React-TypeScript-2e7f96)
 ![C++23](https://img.shields.io/badge/C%2B%2B-23-6b74af)
@@ -11,9 +11,9 @@
 
 TankSession Analytics собирает собственные послебоевые результаты и показывает динамику урона, карты и технику, активность, экономику, цели и отчёты за период. Интерфейс на **React + TypeScript** доступен в ангаре через **Gameface** и отдельно в браузере. Самостоятельный **C++23-движок** строит офлайн-отчёты по той же проверенной истории. Данные обрабатываются и хранятся локально; внешние серверы проекта не используются.
 
-[Быстрый старт](START_HERE_RU.md) · [Установка](docs/INSTALL_RU.md) · [Изменения 2.0](docs/releases/v2.0.0-rc6.md) · [Архитектура](docs/ARCHITECTURE_RU.md) · [Готовность 2.0](docs/READINESS_2_0_0_RU.md) · [Протокол испытаний](docs/CLIENT_VALIDATION_RU.md)
+[Быстрый старт](START_HERE_RU.md) · [Установка](docs/INSTALL_RU.md) · [Изменения 2.0](docs/releases/v2.0.0-rc7.md) · [Архитектура](docs/ARCHITECTURE_RU.md) · [Готовность 2.0](docs/READINESS_2_0_0_RU.md) · [Протокол испытаний](docs/CLIENT_VALIDATION_RU.md)
 
-> **2.0.0-rc6 для «Мира танков» 1.47.0.0.** Попробуй разбор влияния одного боя, наведи указатель на кнопки F8 или выбери точку скользящего среднего. Полная проверка RC6 в игре ещё впереди. [Что изменилось с RC5](docs/releases/v2.0.0-rc6.md) · [Проверки в игре](docs/CLIENT_VALIDATION_RU.md)
+> **2.0.0-rc7 для «Мира танков» 1.47.0.0.** В менеджере Windows журнал операций и ход загрузки остаются на виду при прокрутке настроек. В широком окне журнал закреплён справа, в узком — снизу. Проверка RC7 в игре ещё предстоит. [Что изменилось с RC6](docs/releases/v2.0.0-rc7.md) · [Проверки в игре](docs/CLIENT_VALIDATION_RU.md)
 
 ## Возможности
 
@@ -57,18 +57,18 @@ TankSession Analytics собирает собственные послебоев
 
 ## Скачать и установить
 
-**[Скачать 2.0.0-rc6](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc6)** — страница кандидата с готовыми архивами и контрольными суммами. Текущий статус автоматических проверок и испытаний в игре — в [отчёте готовности](docs/READINESS_2_0_0_RU.md).
+**[Скачать 2.0.0-rc7](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc7)** — страница кандидата с готовыми архивами и контрольными суммами. Текущий статус автоматических проверок и испытаний в игре — в [отчёте готовности](docs/READINESS_2_0_0_RU.md).
 
 | Файл | Назначение |
 |---|---|
-| [Windows.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc6/TankSession_Analytics_2.0.0-rc6_Windows.zip) | `.mtmod`, SHA-256, manifest, графический менеджер, инструкция и примечания. Для установки не нужны Python и Node.js |
-| `ru.tanksession.analytics_2.0.0-rc6.mtmod` и `.sha256` | Пакет и контрольная сумма для ручной установки |
-| [Preview.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc6/TankSession_Analytics_2.0.0-rc6_Preview.zip) | Браузерный просмотр с готовыми ресурсами. Нужны Python 3.9+ и браузер; Node.js не требуется |
-| [Native Windows x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc6/TankSession_Analytics_2.0.0-rc6_Native_Windows_x64.zip) / [Linux x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc6/TankSession_Analytics_2.0.0-rc6_Native_Linux_x64.zip) | Отдельный C++-движок и Python 3-адаптер для отчётов; в игру не устанавливается |
+| [Windows.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc7/TankSession_Analytics_2.0.0-rc7_Windows.zip) | `.mtmod`, SHA-256, manifest, графический менеджер, инструкция и примечания. Для установки не нужны Python и Node.js |
+| `ru.tanksession.analytics_2.0.0-rc7.mtmod` и `.sha256` | Пакет и контрольная сумма для ручной установки |
+| [Preview.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc7/TankSession_Analytics_2.0.0-rc7_Preview.zip) | Браузерный просмотр с готовыми ресурсами. Нужны Python 3.9+ и браузер; Node.js не требуется |
+| [Native Windows x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc7/TankSession_Analytics_2.0.0-rc7_Native_Windows_x64.zip) / [Linux x64](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc7/TankSession_Analytics_2.0.0-rc7_Native_Linux_x64.zip) | Отдельный C++-движок и Python 3-адаптер для отчётов; в игру не устанавливается |
 
 В выпуске для каждого из пяти файлов есть отдельный `.sha256`. Промежуточные [артефакты Actions](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml) хранятся 14 дней; для их скачивания может требоваться вход в GitHub. Полная инструкция — [INSTALL_RU.md](docs/INSTALL_RU.md).
 
-Если установлен RC4 или RC5, закрой игру и локальную историю. Открой прежний **manager.cmd**, включи «Учитывать предварительные версии» и нажми «Проверить обновления». Выбери «Скачать и обновить», когда менеджер предложит RC6. Для первой установки или перехода с RC3 на клиент 1.47 распакуй Windows-архив RC6 и открой **manager.cmd**.
+Если установлен RC4, RC5 или RC6, закрой игру и локальную историю. Открой прежний **manager.cmd**, включи «Учитывать предварительные версии» и нажми «Проверить обновления». Выбери «Скачать и обновить», когда менеджер предложит RC7. Для первой установки или перехода с RC3 на клиент 1.47 распакуй Windows-архив RC7 и открой **manager.cmd**.
 
 Журнал, очередь ожидаемых результатов и профили хранятся в `mods/configs/tanksession_analytics/`. Менеджер поддерживает переносимый экспорт и периодические копии для восстановления в той же установке. Для окна ангара можно явно разрешить подготовку проверенного OpenWG и включение F8. [Установка, копии и откат](docs/INSTALL_RU.md)
 
@@ -173,8 +173,8 @@ cd ..
 
 ```powershell
 python tools/build.py --python2 "C:/Python27/python.exe"
-python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc6.mtmod"
-python tools/package_release.py --tag v2.0.0-rc6
+python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc7.mtmod"
+python tools/package_release.py --tag v2.0.0-rc7
 ```
 
 `--verify` проверяет состав, CRC, метаданные и заголовки байткода без исполнения архива. Публикация по тегу повторяет автоматические проверки; стабильный канал дополнительно требует закрытого живого протокола и SHA-256 именно проверенного пакета.
