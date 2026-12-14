@@ -190,7 +190,7 @@ function Write-TsaStatus([string]$Text, [string]$Kind = 'Ink') {
 function Update-TsaTheme {
     $script:TsaPalette = Get-TsaPalette $script:TsaTheme.Checked
     $script:TsaPreferences.DarkMode = $script:TsaTheme.Checked
-    $script:TsaTheme.Text = if ($script:TsaTheme.Checked) { 'Светлая тема' } else { 'Тёмная тема' }
+    $script:TsaTheme.Text = $script:TsaThemeCaptions[[int]$script:TsaTheme.Checked]
     $script:TsaForm.SuspendLayout()
     try {
         Set-TsaControlColors $script:TsaForm
@@ -449,15 +449,28 @@ $version = New-Object Windows.Forms.Label
 $version.Text = $script:TsaBundle.version; $version.Tag = 'Accent'; $version.AutoSize = $true
 $version.Margin = New-Object Windows.Forms.Padding 0, 10, 20, 0
 $row.Controls.Add($version)
+$script:TsaThemeCaptions = @('Тёмная тема', 'Светлая тема')
 $script:TsaTheme = New-Object Windows.Forms.CheckBox
 $script:TsaTheme.Tag = 'Theme'; $script:TsaTheme.Appearance = 'Button'
+$script:TsaTheme.TextAlign = 'MiddleCenter'
 $script:TsaTheme.AutoSize = $true; $script:TsaTheme.Checked = $script:TsaPreferences.DarkMode
 $script:TsaTheme.Margin = New-Object Windows.Forms.Padding 0, 2, 8, 0
 $script:TsaTheme.Padding = New-Object Windows.Forms.Padding 6, 3, 6, 3
 Set-TsaHint $script:TsaTheme 'Переключить светлую и тёмную тему менеджера. Выбор сохранится после закрытия.'
 $row.Controls.Add($script:TsaTheme)
+# Flat CheckBox buttons can clip the last letters with AutoSize alone.
+# Reserve both captions in the inherited header font plus room for the button frame.
+$themeWidth = 0
+foreach ($caption in $script:TsaThemeCaptions) {
+    $themeWidth = [Math]::Max($themeWidth, [Windows.Forms.TextRenderer]::MeasureText($caption, $script:TsaTheme.Font).Width)
+}
+$script:TsaTheme.MinimumSize = [Drawing.Size]::new([int]($themeWidth + $script:TsaTheme.Padding.Horizontal + 20 * $scale), 0)
 Add-TsaButton $row 'Ярлык на рабочем столе' 'Создаст или обновит ярлык TankSession с иконкой. Открывайте его для запуска без окна терминала.' {
-    Invoke-TsaAction { Write-TsaStatus ('Ярлык менеджера: ' + (New-TankSessionDesktopShortcut $ManagerRoot)) Success }
+    Invoke-TsaAction {
+        $shortcut = New-TankSessionDesktopShortcut $ManagerRoot -WarningVariable shortcutWarnings -WarningAction SilentlyContinue
+        Write-TsaStatus ('Ярлык менеджера: ' + $shortcut) Success
+        foreach ($warning in $shortcutWarnings) { Write-TsaStatus $warning.Message Warning }
+    }
 }
 Add-TsaLabel ('Клиент ' + (@($script:TsaBundle.client_versions) -join ', ') +
     '. ' + $(if ($script:TsaBundle.native_validation -eq 'verified') { 'Игровая проверка записана.' } else { 'Предварительный выпуск. Проверка в игре ещё не завершена.' }) +

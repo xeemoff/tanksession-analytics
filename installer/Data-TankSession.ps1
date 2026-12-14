@@ -529,6 +529,9 @@ namespace TankSession {
     }
 
     public static class ShellLink {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern void SHChangeNotify(int eventId, uint flags, string item, IntPtr reserved);
+
         public static bool IsManagerLink(string file, string legacy, string launcher) {
             var link = (IShellLinkW)new Shortcut();
             try {
@@ -557,15 +560,24 @@ namespace TankSession {
 '@
 }
 
-function New-TankSessionDesktopShortcut(
-    [string]$ManagerRoot,
-    [string]$Desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
-) {
+function Send-TankSessionShellChange([int]$EventId, [string]$ItemPath) {
+    $SHCNF_PATHW = 0x0005
+    $SHCNF_FLUSHNOWAIT = 0x2000
+    [TankSession.ShellLink]::SHChangeNotify($EventId, ($SHCNF_PATHW -bor $SHCNF_FLUSHNOWAIT), $ItemPath, [IntPtr]::Zero)
+}
+
+function New-TankSessionDesktopShortcut {
+    [CmdletBinding()]
+    param(
+        [string]$ManagerRoot,
+        [string]$Desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+    )
     $legacy = (Get-Item -LiteralPath (Join-Path $ManagerRoot 'manager.cmd')).FullName
     Assert-TankSessionRegularPath $legacy
     $root = [IO.Path]::GetDirectoryName($legacy)
     Assert-TankSessionRegularPath (Join-Path $root 'Start-TankSession.ps1')
     if (-not $Desktop -or -not [IO.Directory]::Exists($Desktop)) { throw 'Windows не вернула путь к рабочему столу.' }
+    $Desktop = [IO.Path]::GetFullPath($Desktop)
     $path = Join-Path $Desktop 'TankSession Analytics.lnk'
     $target = Join-Path $root 'TankSession Analytics.exe'
     $receipt = Join-Path $root '.tanksession-launcher.sha256'
@@ -613,6 +625,18 @@ function New-TankSessionDesktopShortcut(
         throw
     } finally {
         foreach ($file in @($tmpLink, $tmpExe, $tmpReceipt)) { [IO.File]::Delete($file) }
+    }
+    # Only announce the committed link. A shell failure must never roll back its launcher.
+    try {
+        $SHCNE_CREATE = 0x0002
+        $SHCNE_UPDATEITEM = 0x2000
+        $SHCNE_UPDATEDIR = 0x1000
+        $eventId = if ($previous) { $SHCNE_UPDATEITEM } else { $SHCNE_CREATE }
+        Send-TankSessionShellChange $eventId $path
+        # The desktop may have missed the original creation, even on a repeated click.
+        Send-TankSessionShellChange $SHCNE_UPDATEDIR $Desktop
+    } catch {
+        Write-Warning 'Ярлык сохранён. Не удалось уведомить Проводник. Если значок не виден, нажмите F5 на рабочем столе.'
     }
     return $path
 }

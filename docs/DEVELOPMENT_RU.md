@@ -62,15 +62,15 @@ cd ..
 
 Тесты менеджера требуют Windows и Windows PowerShell 5.1. Для проверки совместимости с игровым интерпретатором в CI используется отдельный CPython 2.7. Проверь в отчёте, какие тесты локальная среда пропустила. Сценарии Chromium охватывают браузерный интерфейс. Для встроенного Gameface есть [отдельный план](CHECK_CLIENT_RU.md).
 
-Для упаковки нужны собранный `ui/dist` и настоящий CPython 2.7. В примере собирается версия 2.0.0-rc8.
+Для упаковки нужны собранный `ui/dist` и настоящий CPython 2.7. В примере собирается версия 2.0.0-rc9.
 
 ```powershell
 python tools/build.py --python2 "C:/Python27/python.exe"
-python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc8.mtmod"
-python tools/package_release.py --tag v2.0.0-rc8
+python tools/build.py --verify "dist/ru.tanksession.analytics_2.0.0-rc9.mtmod"
+python tools/package_release.py --tag v2.0.0-rc9
 ```
 
-Команда `--verify` сверяет состав, CRC, метаданные и заголовки байткода без исполнения архива. Аргумент `--tag` у упаковщика проверяет номер версии. Локальная сборка не создаёт тег на GitHub. Чтобы изучить исходники опубликованного пакета, открой [снимок по тегу RC8](https://github.com/xeemoff/tanksession-analytics/tree/v2.0.0-rc8).
+Команда `--verify` сверяет состав, CRC, метаданные и заголовки байткода без исполнения архива. Аргумент `--tag` у упаковщика проверяет номер версии. Локальная сборка не создаёт тег на GitHub. После публикации исходники этой сборки доступны [по тегу RC9](https://github.com/xeemoff/tanksession-analytics/tree/v2.0.0-rc9).
 
 [Сборка и тесты C++23](NATIVE_CORE_RU.md) · [Подготовка выпуска](RELEASE_RU.md)
 

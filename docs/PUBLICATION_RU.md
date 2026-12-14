@@ -1,6 +1,6 @@
 # Публикация TankSession Analytics
 
-[Исходный код](https://github.com/xeemoff/tanksession-analytics) доступен по [лицензии MIT](../LICENSE). [Предварительный выпуск 2.0.0-rc8](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8) опубликован 14 декабря 2026 года для клиента **1.47.0.0**. Завершены [11 заданий выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49285856705). Проверка RC8 в игровом клиенте ещё предстоит.
+[Исходный код](https://github.com/xeemoff/tanksession-analytics) доступен по [лицензии MIT](../LICENSE). [Кандидат 2.0.0-rc9](releases/v2.0.0-rc9.md) предназначен для клиента **1.47.0.0**. При описании изменений менеджера Windows отделяй [наблюдения в RC8](CLIENT_VALIDATION_RU.md#200-rc8) от [проверок RC9](CLIENT_VALIDATION_RU.md#200-rc9). Проверка RC9 в игровом клиенте ещё предстоит.
 
 [Оформление GitHub](PUBLISH_GITHUB_RU.md) · [Сборка и выпуск](RELEASE_RU.md) · [Готовность 2.0](READINESS_2_0_0_RU.md) · [Все версии](../CHANGELOG.md)
 

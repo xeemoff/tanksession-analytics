@@ -6,12 +6,12 @@
 
 ## Запуск готового архива
 
-В [выпуске 2.0.0-rc8](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8) выбери архив для своей системы. Обычный `_Windows.zip` содержит менеджер установки мода. Для отчёта нужен архив с `_Native_` в названии.
+В [выпуске 2.0.0-rc9](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc9) выбери архив для своей системы. Обычный `_Windows.zip` содержит менеджер установки мода. Для отчёта нужен архив с `_Native_` в названии.
 
 | Система | Готовый архив |
 |---|---|
-| Windows x64 | [TankSession_Analytics_2.0.0-rc8_Native_Windows_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Native_Windows_x64.zip) |
-| Linux x64 | [TankSession_Analytics_2.0.0-rc8_Native_Linux_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Native_Linux_x64.zip) |
+| Windows x64 | [TankSession_Analytics_2.0.0-rc9_Native_Windows_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc9/TankSession_Analytics_2.0.0-rc9_Native_Windows_x64.zip) |
+| Linux x64 | [TankSession_Analytics_2.0.0-rc9_Native_Linux_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc9/TankSession_Analytics_2.0.0-rc9_Native_Linux_x64.zip) |
 
 Рядом опубликован файл `.zip.sha256` для проверки архива. Внутри есть `manifest.json` с хешами файлов, готовая программа на C++, адаптер Python, необходимые модули, инструкция, лицензия и вымышленные примеры. Для чтения журнала требуется **Python 3.9+**. Компилятор, CMake и GoogleTest для этого не нужны.
 

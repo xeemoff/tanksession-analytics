@@ -5,12 +5,12 @@
 **Личная статистика завершённых боёв в «Мире танков».** Открой панель по **F8** в ангаре, выбери машину и сравни две серии боёв. Посмотри, как изменились средний урон и медиана и насколько на результат повлиял один удачный бой. История хранится на твоём компьютере.
 
 [![Проверки main](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/xeemoff/tanksession-analytics/actions/workflows/tests.yml)
-[![Предварительный выпуск 2.0.0-rc8](https://img.shields.io/badge/prerelease-2.0.0--rc8-b78b42)](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8)
+[![Предварительный выпуск 2.0.0-rc9](https://img.shields.io/badge/prerelease-2.0.0--rc9-b78b42)](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc9)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-487659)](LICENSE)
 
-**[Скачать для Windows](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Windows.zip)** · [Демо без игры](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Preview.zip) · [Что нового в RC8](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8) · [Документация](docs/README.md)
+**[Скачать для Windows](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc9/TankSession_Analytics_2.0.0-rc9_Windows.zip)** · [Демо без игры](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc9/TankSession_Analytics_2.0.0-rc9_Preview.zip) · [Что нового в RC9](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc9) · [Документация](docs/README.md)
 
-> **2.0.0-rc8** опубликован 14 декабря 2026 года для проверки на клиенте **1.47.0.0**. Автоматические проверки пройдены. [Испытания этой сборки в игре](docs/CHECK_CLIENT_RU.md) ещё предстоят.
+> **2.0.0-rc9** — предварительная версия от 14 декабря 2026 года для клиента **1.47.0.0**. В RC9 менеджер уведомляет Проводник о создании и обновлении ярлыка. Кнопка смены темы учитывает ширину обеих надписей. [Испытания этой сборки в игре](docs/CHECK_CLIENT_RU.md) ещё предстоят.
 
 | Динамика урона и личная цель | Обзор показателей в светлой теме |
 |:---:|:---:|
@@ -25,16 +25,16 @@
 1. Закрой игру, полностью распакуй Windows-архив и запусти `manager.cmd`. Выбери папку игры и проверь версию клиента. Устанавливать Python или Node.js не нужно.
 2. Для окна в ангаре отметь **«Подготовить F8»**. Нажми **«Подготовить / обновить»**, проверь план и подтверди изменения. Для F8 нужен внешний загрузчик OpenWG Gameface 1.2.2.
 
-**Обновление с RC4–RC7**
+**Обновление с RC4–RC8**
 
-1. Закрой игру и просмотр истории. В менеджере включи «Учитывать предварительные версии» и нажми **«Проверить обновления»**. Для 2.0.0-rc8 выбери **«Скачать и обновить»**.
-2. После перезапуска сверь номер версии в менеджере. В [инструкции по обновлению](docs/INSTALL_RU.md#обновление-с-rc4rc7-до-rc8) показано, как проверить установленный пакет.
+1. Закрой игру и просмотр истории. В менеджере включи «Учитывать предварительные версии» и нажми **«Проверить обновления»**. Для 2.0.0-rc9 выбери **«Скачать и обновить»**.
+2. После перезапуска сверь номер версии в менеджере. В [инструкции по обновлению](docs/INSTALL_RU.md#обновление-через-менеджер) показано, как проверить установленный пакет.
 
-**Запуск без консоли.** В RC8 нажми **«Ярлык на рабочем столе»**, даже если у тебя уже есть старый ярлык. Закрой менеджер и запускай его через новый ярлык со значком TS. Сохрани распакованную папку на месте.
+**Запуск без консоли.** Если ярлык из RC8 уже открывает менеджер без терминала, продолжай им пользоваться. При первой установке или если старый ярлык открывает `manager.cmd`, нажми **«Ярлык на рабочем столе»** в менеджере. Закрой менеджер и открой его снова через ярлык TS. Оставь распакованную папку на месте.
 
 **Демо без клиента.** Распакуй Preview и запусти `demo_hangar.cmd` или `python tools/preview_ui.py --demo` с Python 3.9+. Выбери **IS-7** и **10 боёв**, чтобы увидеть готовое сравнение.
 
-[Быстрый старт](START_HERE_RU.md) · [Установка, резервные копии и откат](docs/INSTALL_RU.md) · [Диагностика F8](docs/GAMEFACE_RU.md) · [Архивы и SHA-256](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8)
+[Быстрый старт](START_HERE_RU.md) · [Установка, резервные копии и откат](docs/INSTALL_RU.md) · [Диагностика F8](docs/GAMEFACE_RU.md) · [Архивы и SHA-256](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc9)
 
 ## Что можно узнать
 

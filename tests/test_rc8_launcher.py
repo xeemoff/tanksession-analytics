@@ -110,6 +110,42 @@ $shortcut=$shell.CreateShortcut($env:TSA_LINK)
         self.assertTrue(Path(started['WorkingDirectory']).samefile(self.root))
         self.assertTrue(Path(started['Root']).samefile(self.root))
 
+    def test_shell_sees_only_committed_link_and_its_directory(self):
+        self.desktop = self.root.parent / 'Рабочий стол RC9'
+        self.desktop.mkdir()
+        self.link = self.desktop / 'TankSession Analytics.lnk'
+        report = json.loads(self.run_ps("""
+$nativeSend = (Get-Command Send-TankSessionShellChange).ScriptBlock
+$events = New-Object System.Collections.ArrayList
+function Send-TankSessionShellChange([int]$EventId, [string]$ItemPath) {
+    if (-not [IO.File]::Exists($env:TSA_LINK)) { throw 'Missing final shortcut' }
+    if ([IO.Directory]::GetFiles($env:TSA_DESKTOP).Length -ne 1) { throw 'Temporary shortcut visible' }
+    & $nativeSend $EventId $ItemPath
+    $null = $events.Add(@{Id=$EventId; Path=$ItemPath})
+}
+$first = New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP
+$second = New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP
+@{First=$first; Second=$second; Events=$events} | ConvertTo-Json -Depth 4 -Compress
+"""))
+        self.assertEqual(report['First'], str(self.link))
+        self.assertEqual(report['Second'], str(self.link))
+        self.assertEqual(report['Events'], [
+            {'Id': 0x0002, 'Path': str(self.link)},     # SHCNE_CREATE
+            {'Id': 0x1000, 'Path': str(self.desktop)},  # SHCNE_UPDATEDIR
+            {'Id': 0x2000, 'Path': str(self.link)},     # SHCNE_UPDATEITEM
+            {'Id': 0x1000, 'Path': str(self.desktop)},
+        ])
+
+    def test_shell_failure_keeps_committed_shortcut_and_launcher(self):
+        report = json.loads(self.run_ps("""
+function Send-TankSessionShellChange { throw 'Shell unavailable' }
+$link = New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP -WarningVariable notices -WarningAction SilentlyContinue
+@{Path=$link; Warning=$notices[0].Message} | ConvertTo-Json -Compress
+"""))
+        self.assertIn('F5', report['Warning'])
+        self.assertTrue(Path(report['Path']).samefile(self.link))
+        self.assertEqual(hashlib.sha256(self.exe.read_bytes()).hexdigest(), self.receipt.read_text())
+
     def test_conflicts_are_preserved(self):
         self.make_old_link('custom-argument')
         original = self.link.read_bytes()
@@ -127,6 +163,7 @@ $shortcut=$shell.CreateShortcut($env:TSA_LINK)
         self.make_old_link()
         original = self.link.read_bytes()
         self.run_ps("""
+function Send-TankSessionShellChange { [IO.File]::WriteAllText((Join-Path $env:TSA_DESKTOP 'unexpected'), 'event') }
 function Get-TankSessionIconBytes { throw 'fixture icon unavailable' }
 New-TankSessionDesktopShortcut $env:TSA_ROOT $env:TSA_DESKTOP
 """, ok=False)

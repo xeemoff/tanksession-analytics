@@ -52,6 +52,13 @@ function Read-Palette {
               success = (Read-SampleColor 'OK sample')
               error = (Read-SampleColor 'Error sample') }
 }
+function Assert-ThemeCaption([string]$expected) {
+    $toggle = $script:TsaTheme
+    if ($toggle.Text -cne $expected) { throw "Wrong theme caption: $($toggle.Text)" }
+    $textWidth = [Windows.Forms.TextRenderer]::MeasureText($expected, $toggle.Font).Width
+    $available = $toggle.ClientSize.Width - $toggle.Padding.Horizontal - 2 * $toggle.FlatAppearance.BorderSize
+    if ($available -lt $textWidth) { throw "Clipped theme caption: $available pixels for $textWidth" }
+}
 function Find-ClearButton($parent) {
     foreach ($child in $parent.Controls) {
         if ($child -is [Windows.Forms.Button] -and $child.Text -eq 'Очистить') { $child }
@@ -60,6 +67,8 @@ function Find-ClearButton($parent) {
 }
 
 $script:TsaTheme.Checked = $false
+Assert-ThemeCaption 'Тёмная тема'
+$themeWidth = $script:TsaTheme.Width
 Write-TsaStatus 'OK sample' Success
 Write-TsaStatus 'Error sample' Error
 $saved = $log.Text
@@ -72,6 +81,8 @@ Set-TsaInstallIndicators ([pscustomobject]@{Matches=$true;Count=1;Message='OK'})
 $SmokeTest = $false
 $script:TsaTheme.Checked = $true
 $SmokeTest = $true
+Assert-ThemeCaption 'Светлая тема'
+if ($script:TsaTheme.Width -ne $themeWidth) { throw 'Theme toggle moved the shortcut button' }
 if (-not $script:TsaPreferences.DarkMode -or -not (Read-TankSessionPreferences).DarkMode) {
     throw 'Dark mode preference did not persist'
 }

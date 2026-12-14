@@ -2,7 +2,7 @@
 
 [Репозиторий](https://github.com/xeemoff/tanksession-analytics) · [Главная страница](../README.md) · [Указатель документации](README.md) · [Галерея](SCREENSHOTS_RU.md)
 
-Основная ветка — `main`. [2.0.0-rc8](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8) опубликован 14 декабря 2026 года как предварительная версия для клиента 1.47.0.0. [Состояние проверок](READINESS_2_0_0_RU.md) и [наблюдения в игре](CLIENT_VALIDATION_RU.md) ведутся отдельно.
+Основная ветка — `main`. Для клиента 1.47.0.0 подготовлен [кандидат 2.0.0-rc9](releases/v2.0.0-rc9.md). [Состояние проверок](READINESS_2_0_0_RU.md#публикация-rc9) и [наблюдения на компьютере игрока](CLIENT_VALIDATION_RU.md#200-rc9) ведутся отдельно.
 
 ## Краткое описание
 
