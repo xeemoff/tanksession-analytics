@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import os
@@ -46,7 +47,7 @@ class ReleaseFixture(unittest.TestCase):
         self.digest = hashlib.sha256(self.package.read_bytes()).hexdigest()
         self.package.with_suffix('.mtmod.sha256').write_text(
             '%s  %s\n' % (self.digest, self.package.name), encoding='ascii')
-        for relative in ('installer/install.cmd', 'installer/Install-TankSession.ps1',
+        for relative in ('installer/install.cmd', 'installer/Install-TankSession.ps1', 'installer/TankSession.ico',
                          'installer/Data-TankSession.ps1', 'installer/Manage-TankSession.ps1',
                          'installer/TankSession-Manager.ps1', 'installer/manager.cmd',
                          'installer/Start-TankSession.ps1', 'installer/Update-TankSession.ps1',
@@ -93,6 +94,10 @@ class ReleaseTests(ReleaseFixture):
                 'Start-TankSession.ps1', 'Update-TankSession.ps1',
                 'RELEASE_NOTES_RU.md', 'LICENSE',
             })
+            script = archive.read('Manage-TankSession.ps1')
+            icon = (ROOT / 'installer/TankSession.ico').read_bytes()
+            self.assertEqual(script, (ROOT / 'installer/Manage-TankSession.ps1').read_bytes()
+                             .replace(b'@TSA_MANAGER_ICON@', base64.b64encode(icon)))
             manifest = json.loads(archive.read('manifest.json'))
             self.assertEqual(manifest['sha256'], self.digest)
             self.assertEqual(manifest['package_size'], len(self.package.read_bytes()))

@@ -2,6 +2,15 @@
 # Commands used by both the graphical manager and Windows CI.
 . (Join-Path $PSScriptRoot 'Install-TankSession.ps1')
 
+function Get-TankSessionIconBytes {
+    # The release packager embeds the ICO to preserve the v1 updater's fixed file list.
+    $encoded = '@TSA_MANAGER_ICON@'
+    if ($encoded.StartsWith('@')) {
+        return ,([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'TankSession.ico')))
+    }
+    return ,([Convert]::FromBase64String($encoded))
+}
+
 function Find-TankSessionGames([string[]]$Candidates = @()) {
     $paths = @($Candidates)
     if ($paths.Count -eq 0) {
@@ -92,7 +101,10 @@ function Get-TankSessionActiveClient([string]$GameRoot, [string[]]$Versions) {
 }
 
 function Read-TankSessionPreferences {
-    $prefs = [ordered]@{ Game = ''; Client = ''; Folders = ''; IncludePreview = $null; AutoCheck = $true; BackupDays = 7; Retain = 5 }
+    $prefs = [ordered]@{
+        Game = ''; Client = ''; Folders = ''; IncludePreview = $null; AutoCheck = $true; BackupDays = 7; Retain = 5
+        DarkMode = $false; WindowWidth = 0; WindowHeight = 0; LogWidth = 0; Maximized = $false
+    }
     try {
         $file = Join-Path (Join-Path $env:LOCALAPPDATA 'TankSession Analytics') 'manager-preferences.json'
         if ([IO.File]::Exists($file)) {
@@ -100,7 +112,15 @@ function Read-TankSessionPreferences {
             if ((Get-Item -LiteralPath $file).Length -gt 32768) { throw 'Некорректный размер настроек.' }
             $saved = [IO.File]::ReadAllText($file) | ConvertFrom-Json
             foreach ($key in @('Game', 'Client', 'Folders')) { if ($saved.PSObject.Properties[$key] -and $saved.$key -is [string]) { $prefs[$key] = $saved.$key } }
-            foreach ($key in @('IncludePreview', 'AutoCheck')) { if ($saved.PSObject.Properties[$key] -and $saved.$key -is [bool]) { $prefs[$key] = $saved.$key } }
+            foreach ($key in @('IncludePreview', 'AutoCheck', 'DarkMode', 'Maximized')) {
+                if ($saved.PSObject.Properties[$key] -and $saved.$key -is [bool]) { $prefs[$key] = $saved.$key }
+            }
+            foreach ($key in @('WindowWidth', 'WindowHeight', 'LogWidth')) {
+                if ($saved.PSObject.Properties[$key] -and ($saved.$key -is [int] -or $saved.$key -is [long]) -and
+                        $saved.$key -gt 0 -and $saved.$key -le 32768) {
+                    $prefs[$key] = [int]$saved.$key
+                }
+            }
             foreach ($key in @('BackupDays', 'Retain')) {
                 if ($saved.PSObject.Properties[$key] -and ($saved.$key -is [int] -or $saved.$key -is [long])) {
                     $n = $saved.$key

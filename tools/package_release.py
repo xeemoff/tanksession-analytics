@@ -7,6 +7,7 @@ automated tests as evidence of native game compatibility. Stable publication
 requires a recorded validation of these exact package bytes.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -86,6 +87,16 @@ def _read_project_file(relative):
     return path.read_bytes()
 
 
+def manager_with_icon():
+    """Keep the flat archive readable by all published manager versions."""
+    script = _read_project_file('installer/Manage-TankSession.ps1')
+    icon = _read_project_file('installer/TankSession.ico')
+    marker = b'@TSA_MANAGER_ICON@'
+    if script.count(marker) != 1 or not icon.startswith(b'\0\0\1\0') or len(icon) > 524288:
+        raise ValueError('Missing manager icon placeholder or invalid ICO')
+    return script.replace(marker, base64.b64encode(icon))
+
+
 def build_release(package=None, output=None, tag=None, validation_path=None):
     mod_id, version = project_metadata()
     package = Path(package) if package else ROOT / 'dist' / ('%s_%s.mtmod' % (mod_id, version))
@@ -124,7 +135,7 @@ def build_release(package=None, output=None, tag=None, validation_path=None):
         'install.cmd': _read_project_file('installer/install.cmd'),
         'Install-TankSession.ps1': _read_project_file('installer/Install-TankSession.ps1'),
         'Data-TankSession.ps1': _read_project_file('installer/Data-TankSession.ps1'),
-        'Manage-TankSession.ps1': _read_project_file('installer/Manage-TankSession.ps1'),
+        'Manage-TankSession.ps1': manager_with_icon(),
         'TankSession-Manager.ps1': _read_project_file('installer/TankSession-Manager.ps1'),
         'manager.cmd': _read_project_file('installer/manager.cmd'),
         'Start-TankSession.ps1': _read_project_file('installer/Start-TankSession.ps1'),

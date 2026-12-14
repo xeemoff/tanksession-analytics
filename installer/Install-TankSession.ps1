@@ -466,9 +466,7 @@ function Get-TankSessionF8Log([string]$GameRoot) {
     return ('Последний python.log (' + $file.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '): ' + $summary)
 }
 
-function Get-TankSessionF8Diagnosis([string]$GameRoot, [string]$ClientVersion, $Manifest) {
-    $destination = Get-TankSessionClientFolder $GameRoot $ClientVersion
-    $status = Get-TankSessionGamefaceStatus $destination
+function Get-TankSessionPackageStatus([string]$Destination, [string]$ClientVersion, $Manifest) {
     $package = @(Get-ChildItem -LiteralPath $destination -Force -Filter 'ru.tanksession.analytics_*.mtmod')
     $matchesBundle = $false
     if ($package.Count -eq 0) { $packageInfo = 'Пакет TankSession отсутствует. Установите мод.' }
@@ -479,6 +477,13 @@ function Get-TankSessionF8Diagnosis([string]$GameRoot, [string]$ClientVersion, $
         $matchesBundle = $package[0].Name -ceq $Manifest.package -and $ClientVersion -cin @($Manifest.client_versions) -and $hash -ceq $Manifest.sha256
         $packageInfo = "Пакет: $($package[0].Name). SHA-256: $hash. " + $(if ($matchesBundle) { 'Совпадает с пакетом менеджера.' } else { 'Отличается от пакета менеджера.' })
     }
+    return [PSCustomObject]@{ Count = $package.Count; Matches = $matchesBundle; Message = $packageInfo }
+}
+
+function Get-TankSessionF8Diagnosis([string]$GameRoot, [string]$ClientVersion, $Manifest) {
+    $destination = Get-TankSessionClientFolder $GameRoot $ClientVersion
+    $status = Get-TankSessionGamefaceStatus $destination
+    $installed = Get-TankSessionPackageStatus $destination $ClientVersion $Manifest
     $setting = Read-TankSessionF8Setting (Join-Path (Get-TankSessionDataRoot $GameRoot) 'settings.json')
     $settingsInfo = switch ($setting.State) {
         'on' { 'Окно F8 включено.' }
@@ -488,8 +493,8 @@ function Get-TankSessionF8Diagnosis([string]$GameRoot, [string]$ClientVersion, $
     }
     try { $log = Get-TankSessionF8Log $GameRoot } catch { $log = 'Чтение последнего python.log недоступно.' }
     return [PSCustomObject]@{
-        Message = (@($packageInfo, $status.Message, $settingsInfo, $log) -join [Environment]::NewLine)
-        Gameface = $status; PackageMatches = $matchesBundle; CanEnable = $setting.State -in @('off','missing')
+        Message = (@($installed.Message, $status.Message, $settingsInfo, $log) -join [Environment]::NewLine)
+        Gameface = $status; PackageMatches = $installed.Matches; CanEnable = $setting.State -in @('off','missing')
     }
 }
 

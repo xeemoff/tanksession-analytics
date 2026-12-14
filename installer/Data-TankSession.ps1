@@ -437,27 +437,123 @@ function Remove-TankSessionPruneCandidates([string]$GameRoot, [ValidateRange(1,1
     } finally { $lock.Dispose() }
 }
 
-function New-TankSessionDesktopShortcut([string]$ManagerRoot) {
-    $target = (Get-Item -LiteralPath (Join-Path $ManagerRoot 'manager.cmd')).FullName
-    Assert-TankSessionRegularPath $target
-    $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
-    if (-not $desktop -or -not [IO.Directory]::Exists($desktop)) { throw 'Windows не вернула путь к рабочему столу.' }
-    $path = Join-Path $desktop 'TankSession Analytics.lnk'
+function New-TankSessionGuiLauncher([string]$Target) {
+    # A desktop shortcut is optional. Build the GUI entry point only on request,
+    # outside the signed-off file list used for manager upgrades. Both the icon
+    # and this fixed source travel inside the existing Windows bundle.
+    $source = @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Windows.Forms;
+
+internal static class TankSessionLauncher {
+    [STAThread]
+    private static int Main() {
+        try {
+            string root = AppDomain.CurrentDomain.BaseDirectory;
+            string script = Path.Combine(root, "Start-TankSession.ps1");
+            if (!File.Exists(script))
+                throw new FileNotFoundException("Не найден Start-TankSession.ps1. Проверьте папку менеджера.");
+            var start = new ProcessStartInfo {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoLogo -NoProfile -STA -ExecutionPolicy Bypass -File \"" + script + "\"",
+                WorkingDirectory = root,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+            using (Process manager = Process.Start(start)) {
+                string error = manager.StandardError.ReadToEnd().Trim();
+                manager.WaitForExit();
+                if (manager.ExitCode == 0) return 0;
+                throw new Exception(error.Length == 0 ? "Код завершения " + manager.ExitCode : error);
+            }
+        } catch (Exception error) {
+            MessageBox.Show("Не удалось запустить менеджер. " + error.Message,
+                "TankSession Analytics", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+}
+'@
+    $icon = [IO.Path]::ChangeExtension($Target, '.ico')
+    $compiler = New-Object Microsoft.CSharp.CSharpCodeProvider
+    try {
+        [IO.File]::WriteAllBytes($icon, (Get-TankSessionIconBytes))
+        $options = New-Object System.CodeDom.Compiler.CompilerParameters
+        $options.GenerateExecutable = $true
+        $options.OutputAssembly = $Target
+        $options.CompilerOptions = '/target:winexe /win32icon:"' + $icon + '"'
+        $null = $options.ReferencedAssemblies.Add('System.Windows.Forms.dll')
+        $null = $options.ReferencedAssemblies.Add('System.dll')
+        $result = $compiler.CompileAssemblyFromSource($options, [string[]]@($source))
+        if ($result.Errors.HasErrors) { throw ('Не удалось собрать приложение для ярлыка. ' + $result.Errors[0].ErrorText) }
+    } finally { $compiler.Dispose(); [IO.File]::Delete($icon) }
+}
+
+function New-TankSessionDesktopShortcut(
+    [string]$ManagerRoot,
+    [string]$Desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+) {
+    $legacy = (Get-Item -LiteralPath (Join-Path $ManagerRoot 'manager.cmd')).FullName
+    Assert-TankSessionRegularPath $legacy
+    $root = [IO.Path]::GetDirectoryName($legacy)
+    Assert-TankSessionRegularPath (Join-Path $root 'Start-TankSession.ps1')
+    if (-not $Desktop -or -not [IO.Directory]::Exists($Desktop)) { throw 'Windows не вернула путь к рабочему столу.' }
+    $path = Join-Path $Desktop 'TankSession Analytics.lnk'
+    $target = Join-Path $root 'TankSession Analytics.exe'
+    $receipt = Join-Path $root '.tanksession-launcher.sha256'
     $shell = New-Object -ComObject WScript.Shell
+    $previous = ''
     if (Test-Path -LiteralPath $path) {
         Assert-TankSessionRegularPath $path
+        $previous = Get-TankSessionHash $path
         $existing = $shell.CreateShortcut($path)
-        if ($existing.TargetPath -ine $target -or $existing.Arguments) { throw 'Ярлык с таким именем уже существует и указывает в другое место.' }
-        return $path
+        if ($existing.Arguments -or $existing.TargetPath -notin @($legacy, $target)) {
+            throw 'Ярлык с таким именем уже существует и указывает в другое место.'
+        }
     }
-    $tmp = Join-Path $desktop ([Guid]::NewGuid().ToString('N') + '.lnk')
+    $id = [Guid]::NewGuid().ToString('N')
+    $tmpLink = Join-Path $Desktop ($id + '.lnk')
+    $tmpExe = Join-Path $root ($id + '.exe')
+    $tmpReceipt = Join-Path $root ($id + '.tmp')
+    $createdExe = $false; $createdReceipt = $false
     try {
-        $shortcut = $shell.CreateShortcut($tmp)
+        if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $receipt)) {
+            foreach ($file in @($target, $receipt)) {
+                if (-not [IO.File]::Exists($file)) { throw 'Конфликт файлов запуска. Проверьте папку менеджера.' }
+                Assert-TankSessionRegularPath $file
+            }
+            if ((Get-Item -LiteralPath $receipt -Force).Length -ne 64 -or
+                [IO.File]::ReadAllText($receipt) -cne (Get-TankSessionHash $target)) {
+                throw 'Существующий файл запуска не прошёл проверку. Файлы оставлены без изменений.'
+            }
+        } else {
+            New-TankSessionGuiLauncher $tmpExe
+            [IO.File]::WriteAllText($tmpReceipt, (Get-TankSessionHash $tmpExe))
+            [IO.File]::Move($tmpExe, $target)
+            $createdExe = $true
+            [IO.File]::Move($tmpReceipt, $receipt)
+            $createdReceipt = $true
+        }
+        $shortcut = $shell.CreateShortcut($tmpLink)
         $shortcut.TargetPath = $target
-        $shortcut.WorkingDirectory = [IO.Path]::GetDirectoryName($target)
+        $shortcut.WorkingDirectory = $root
+        $shortcut.IconLocation = $target + ',0'
         $shortcut.Description = 'Менеджер TankSession Analytics'
         $shortcut.Save()
-        [IO.File]::Move($tmp, $path)
-        return $path
-    } finally { [IO.File]::Delete($tmp) }
+        if ($previous) {
+            Assert-TankSessionRegularPath $path
+            if ((Get-TankSessionHash $path) -cne $previous) { throw 'Ярлык изменился. Повторите создание.' }
+            [IO.File]::Replace($tmpLink, $path, [NullString]::Value)
+        } else { [IO.File]::Move($tmpLink, $path) }
+    } catch {
+        if ($createdReceipt) { [IO.File]::Delete($receipt) }
+        if ($createdExe) { [IO.File]::Delete($target) }
+        throw
+    } finally {
+        foreach ($file in @($tmpLink, $tmpExe, $tmpReceipt)) { [IO.File]::Delete($file) }
+    }
+    return $path
 }

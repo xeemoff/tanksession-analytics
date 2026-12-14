@@ -519,22 +519,102 @@ $script:TsaLogPane.Controls.Add($script:TsaStatus, 0, 2)
 function Update-TsaLogLayout {
     $form = $script:TsaForm
     $pane = $script:TsaLogPane
-    if ($form.WindowState -eq 'Minimized') { return }
+    $grip = $script:TsaLogGrip
+    if ($form.WindowState -eq 'Minimized' -or $form.Disposing) { return }
     $size = $form.ClientSize
     $scale = $form.CurrentAutoScaleDimensions.Width / 96.0
+    $side = $size.Width -ge 1100 * $scale
     $form.SuspendLayout()
     try {
-        if ($size.Width -ge 1100 * $scale) {
-            # Reserve space for the existing rows of settings, even near the breakpoint.
+        if ($side) {
+            # A temporary clamp on smaller screens must not overwrite the preferred width.
+            $width = $script:TsaPreferences.LogWidth * $scale
+            if ($width -le 0) { $width = [Math]::Min(500 * $scale, $size.Width * 0.33) }
+            $limit = [Math]::Min($size.Width - 780 * $scale, $size.Width * 0.55)
             $pane.Dock = 'Right'
-            $pane.Width = [int][Math]::Min($size.Width - 780 * $scale, [Math]::Min(500 * $scale, $size.Width * 0.33))
+            $pane.Width = [int][Math]::Min($limit, [Math]::Max(320 * $scale, $width))
         } else {
             $pane.Dock = 'Bottom'
-            $pane.Height = [int][Math]::Min($size.Height * 0.45, [Math]::Max(190 * $scale, $size.Height * 0.30))
+            $pane.Height = [int][Math]::Min($size.Height * 0.45, [Math]::Max(218 * $scale, $size.Height * 0.30))
         }
     } finally { $form.ResumeLayout($true) }
+    # Overlay the pane's padding so the grip takes no space from either scroll area.
+    $grip.Visible = $side
+    if ($side) { $grip.SetBounds($pane.Left, $pane.Top, $pane.Padding.Left, $pane.Height) }
 }
+
+function Set-TsaLogWidth([int]$Pixels) {
+    if ($script:TsaLogPane.Dock -ne 'Right') { return }
+    $scale = $script:TsaForm.CurrentAutoScaleDimensions.Width / 96.0
+    $script:TsaPreferences.LogWidth = [Math]::Max(1, [int]($Pixels / $scale))
+    Update-TsaLogLayout
+    $script:TsaPreferences.LogWidth = [int]($script:TsaLogPane.Width / $scale)
+}
+
+function Restore-TsaWindowSize {
+    $prefs = $script:TsaPreferences
+    $form = $script:TsaForm
+    $scale = $form.CurrentAutoScaleDimensions.Width / 96.0
+    if ($prefs.WindowWidth -gt 0 -and $prefs.WindowHeight -gt 0) {
+        $area = [Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+        $width = [Math]::Min($area.Width, [int]($prefs.WindowWidth * $scale))
+        $height = [Math]::Min($area.Height, [int]($prefs.WindowHeight * $scale))
+        $form.Size = New-Object Drawing.Size $width, $height
+    }
+    if ($prefs.Maximized) { $form.WindowState = 'Maximized' }
+}
+
+function Save-TsaWindowSize {
+    $form = $script:TsaForm
+    $prefs = $script:TsaPreferences
+    $scale = $form.CurrentAutoScaleDimensions.Width / 96.0
+    $normal = if ($form.WindowState -eq 'Normal') { $form.Size } else { $form.RestoreBounds.Size }
+    if ($normal.Width -gt 0 -and $normal.Height -gt 0) {
+        $prefs.WindowWidth = [int]($normal.Width / $scale)
+        $prefs.WindowHeight = [int]($normal.Height / $scale)
+    }
+    if ($form.WindowState -ne 'Minimized') { $prefs.Maximized = $form.WindowState -eq 'Maximized' }
+    Save-TsaPreferences
+}
+
+$script:TsaLogGrip = New-Object Windows.Forms.Button
+$script:TsaLogGrip.Tag = 'LogGrip'
+$script:TsaLogGrip.Text = '⋮'
+$script:TsaLogGrip.FlatStyle = 'Flat'
+$script:TsaLogGrip.FlatAppearance.BorderSize = 0
+$script:TsaLogGrip.Cursor = [Windows.Forms.Cursors]::VSplit
+$script:TsaLogGrip.AccessibleName = 'Ширина журнала'
+$script:TsaLogGrip.AccessibleRole = 'Grip'
+Set-TsaHint $script:TsaLogGrip 'Перетащите границу или нажимайте стрелки влево и вправо. Home вернёт автоматическую ширину.'
+$script:TsaLogDrag = $null
+$script:TsaLogGrip.Add_MouseDown({
+    if ($_.Button -eq 'Left') { $script:TsaLogDrag = $_.X; $this.Capture = $true }
+})
+$script:TsaLogGrip.Add_MouseMove({
+    if ($null -ne $script:TsaLogDrag -and $this.Capture -and $_.Button -eq 'Left') {
+        Set-TsaLogWidth ($script:TsaLogPane.Width + $script:TsaLogDrag - $_.X)
+    }
+})
+$script:TsaLogGrip.Add_MouseCaptureChanged({ if (-not $this.Capture) { $script:TsaLogDrag = $null } })
+$script:TsaLogGrip.Add_PreviewKeyDown({
+    if ($_.KeyCode.ToString() -in @('Left', 'Right', 'Home')) { $_.IsInputKey = $true }
+})
+$script:TsaLogGrip.Add_KeyDown({
+    $key = $_
+    $step = [int](16 * $script:TsaForm.CurrentAutoScaleDimensions.Width / 96.0)
+    switch ($key.KeyCode.ToString()) {
+        'Left'  { Set-TsaLogWidth ($script:TsaLogPane.Width + $step) }
+        'Right' { Set-TsaLogWidth ($script:TsaLogPane.Width - $step) }
+        'Home'  { $script:TsaPreferences.LogWidth = 0; Update-TsaLogLayout }
+        default { return }
+    }
+    $key.SuppressKeyPress = $true
+})
+$script:TsaForm.Controls.Add($script:TsaLogGrip)
 $script:TsaForm.Controls.Add($script:TsaLogPane)
+$script:TsaLogGrip.BringToFront()
+$script:TsaForm.Add_FormClosing({ if (-not $_.Cancel -and -not $SmokeTest) { Save-TsaWindowSize } })
+Restore-TsaWindowSize
 $script:TsaForm.Add_ClientSizeChanged({ Update-TsaLogLayout })
 Update-TsaLogLayout
 Write-TsaStatus '«Подготовить / обновить» покажет изменения для выбранного клиента и запросит подтверждение. «Диагностика F8» покажет пакет, загрузчик, настройки и результат последнего запуска игры.'

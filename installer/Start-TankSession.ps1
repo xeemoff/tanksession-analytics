@@ -1,11 +1,19 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([switch]$SmokeTest)
+param([switch]$SmokeTest, [switch]$GraphicalStart)
 
 # This small original launcher stays in place. Updated managers are immutable
 # bundles selected by one atomic pointer, verified before any new script runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+trap {
+    if (-not $GraphicalStart) { break }
+    # The direct CMD entry point has no console to display startup errors.
+    $failure = $_.Exception.Message
+    Add-Type -AssemblyName System.Windows.Forms
+    $null = [Windows.Forms.MessageBox]::Show($failure, 'Не удалось открыть TankSession Analytics', 'OK', 'Error')
+    exit 1
+}
 . (Join-Path $PSScriptRoot 'Manage-TankSession.ps1')
 $managerRoot = $PSScriptRoot
 $game = ''; $client = ''; $includePreview = $null; $notice = ''
