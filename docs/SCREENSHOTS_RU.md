@@ -1,6 +1,18 @@
 # Галерея TankSession Analytics
 
-В [2.0.0-rc8](releases/v2.0.0-rc8.md) обновлён менеджер Windows. Ниже сохранены примеры игрового интерфейса предыдущих версий. Снимки получены в Chromium на вымышленных данных с имитацией взаимодействия с Gameface. Наблюдения в самом клиенте собраны в [протоколе испытаний](CLIENT_VALIDATION_RU.md).
+## Версия 2.0.0-rc8
+
+Эти снимки панели F8 сделаны в Chromium на вымышленных данных во время [сборки RC8](https://github.com/xeemoff/tanksession-analytics/actions/runs/49285856705). Нажми на изображение, чтобы рассмотреть детали.
+
+| Аналитика | Светлая тема |
+|---|---|
+| [![Срезы результатов по картам](images/rc8/hangar-v2-analytics.png)](images/rc8/hangar-v2-analytics.png) | [![Панель прогресса в светлой теме](images/rc8/hangar-v2-light-dashboard.png)](images/rc8/hangar-v2-light-dashboard.png) |
+| **Влияние одного боя** | **Динамика урона** |
+| [![Как один бой меняет средний урон](images/rc8/hangar-coach-impact.png)](images/rc8/hangar-coach-impact.png) | [![Динамика урона и личная цель](images/rc8/hangar-damage.png)](images/rc8/hangar-damage.png) |
+| **История боёв** | **Отчёт за период** |
+| [![История боёв](images/rc8/hangar-history.png)](images/rc8/hangar-history.png) | [![Отчёт за выбранный период](images/rc8/hangar-v2-report.png)](images/rc8/hangar-v2-report.png) |
+
+[Архив снимков сборки](https://github.com/xeemoff/tanksession-analytics/actions/runs/49285856705/artifacts/16751247108) · [Изменения менеджера Windows в RC8](releases/v2.0.0-rc8.md) · [Результаты проверки в игровом клиенте](CLIENT_VALIDATION_RU.md)
 
 ## Изменения для RC6
 
@@ -213,4 +225,6 @@
 
 ## Посмотреть самостоятельно
 
-[Быстрый старт](../START_HERE_RU.md) · [Кандидат и Preview](../README.md#скачать-и-установить) · [Протокол фактической проверки в игре](CLIENT_VALIDATION_RU.md).
+Скачай [демо RC8 для браузера](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Preview.zip), распакуй архив целиком и запусти `demo_hangar.cmd`. Нужны Python 3.9+ и браузер. Установка мода в игру для просмотра не требуется.
+
+[Быстрый старт](../START_HERE_RU.md) · [Работа с панелью F8](GAMEFACE_RU.md)

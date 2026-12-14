@@ -1,18 +1,25 @@
-# Отдельный аналитический companion на C++23
+# Локальный отчёт на C++23
 
-Companion строит локальный отчёт по журналу TankSession Analytics: общую сводку и группы техники, суммы, средние, известность данных, долю побед, разброс и перцентили. Это рабочий путь `battles.jsonl → Python 3 → отдельный процесс C++23 → отчёт JSON или текст`.
+Отдельная утилита строит сводку по журналу TankSession Analytics для одного аккаунта и каждой группы техники. В отчёте есть суммы, средние, полнота данных, доля побед, разброс и перцентили. Данные проходят путь `battles.jsonl → Python 3 → отдельный процесс C++23 → отчёт JSON или текст`.
 
-Он работает вне игрового процесса. DLL в клиент не внедряется, игровой Python 2.7 не запускает subprocess, архив companion не копируется в папку модов. Игровой мод продолжает собирать историю своим прежним механизмом. Проверки companion не заменяют нативную приёмку мода и Gameface.
+Утилита работает вне игры. Для сбора истории и просмотра статистики по F8 достаточно самого мода и загрузчика Gameface. Архив отчёта распаковывают отдельно от игры. В игровом Python 2.7 нет вызовов этого процесса.
 
 ## Запуск готового архива
 
-Для Windows x64 нужен архив `TankSession_Analytics_<version>_Native_Windows_x64.zip`, для Linux x64 — `TankSession_Analytics_<version>_Native_Linux_x64.zip`. `<version>` берётся из `src/meta.xml` при сборке. Рядом публикуется `.zip.sha256`; внутри находятся `manifest.json` с хешами файлов, готовый C++ executable, Python adapter, необходимые чистые Python-модули, инструкция, лицензия и вымышленные примеры. Компилятор, CMake и GoogleTest конечному пользователю не нужны. Для чтения журнала требуется **Python 3.9+**.
+В [выпуске 2.0.0-rc8](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc8) выбери архив для своей системы. Обычный `_Windows.zip` содержит менеджер установки мода. Для отчёта нужен архив с `_Native_` в названии.
 
-Распакуй весь архив в отдельный каталог. В Windows открой терминал в этой папке:
+| Система | Готовый архив |
+|---|---|
+| Windows x64 | [TankSession_Analytics_2.0.0-rc8_Native_Windows_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Native_Windows_x64.zip) |
+| Linux x64 | [TankSession_Analytics_2.0.0-rc8_Native_Linux_x64.zip](https://github.com/xeemoff/tanksession-analytics/releases/download/v2.0.0-rc8/TankSession_Analytics_2.0.0-rc8_Native_Linux_x64.zip) |
 
-```bat
-native_report.cmd --data sample_data/battles.jsonl --account demo
-native_report.cmd --data "D:\Games\Tanks\mods\configs\tanksession_analytics\battles.jsonl" --account ACCOUNT_ID --json --output report.json
+Рядом опубликован файл `.zip.sha256` для проверки архива. Внутри есть `manifest.json` с хешами файлов, готовая программа на C++, адаптер Python, необходимые модули, инструкция, лицензия и вымышленные примеры. Для чтения журнала требуется **Python 3.9+**. Компилятор, CMake и GoogleTest для этого не нужны.
+
+Распакуй весь архив в отдельный каталог. В Windows открой PowerShell в этой папке. Первая команда использует демонстрационную историю. Для второй подставь путь к своему журналу и ID аккаунта.
+
+```powershell
+.\native_report.cmd --data sample_data/battles.jsonl --account demo
+.\native_report.cmd --data "D:\Games\Tanks\mods\configs\tanksession_analytics\battles.jsonl" --account ACCOUNT_ID --json --output report.json
 ```
 
 На Linux:
@@ -81,6 +88,21 @@ group_id<TAB>outcome<TAB>damage<TAB>xp<TAB>xp_base<TAB>xp_bonus<TAB>credits_net<
 Сумма точная, среднее и разброс представлены floating point. Ядро использует Welford с предварительным целочисленным центрированием относительно первого наблюдения: небольшой разброс около большого среднего сохраняется лучше, чем при вычислении `mean(x²) - mean(x)²`. Порядок строк и JSON фиксирован; повторный запуск одного executable с одним входом воспроизводим. Между компиляторами допустима малая floating-point разница, проверяемая tolerance в parity tests. Побитовая идентичность результатов разных платформ не обещается.
 
 CV описывает относительный разброс наблюдений. Это не рейтинг навыка, рекомендация тактики или основание сравнивать смешанные классы и режимы. Перцентили доступны и на малой выборке, но `known` всегда виден; статистическое утверждение о прогрессе из них автоматически не строится.
+
+## Проверка на трёх боях
+
+После распаковки Linux-архива можно передать пример из теста [UnknownValuesDoNotBecomeZerosOrLosses](../native/tests/analytics_test.cpp) прямо программе. Команда выполняется из корня архива. Она не читает журнал игрока.
+
+```sh
+printf 'TSA_NATIVE\t1\t3\t1\n0\t1\t0\t?\t?\t?\t?\n0\t0\t?\t?\t?\t?\t?\n0\t3\t100\t?\t?\t?\t?\n' | ./bin/tanksession-native
+```
+
+В одной группе три боя. В первом зафиксированы победа и нулевой урон. Во втором оба значения неизвестны. В третьем зафиксированы ничья и 100 урона. В JSON-ответе проверь два независимых расчёта.
+
+- В `overall` есть три боя, два известных исхода и одна победа. Поле `win_rate` равно 50, число поражений равно нулю.
+- В `overall.metrics.damage` значения `known = 2`, `missing = 1`, `sum = "100"` и `mean = 50`. Замени только неизвестный урон второго боя нулём. Средний урон станет примерно 33,33, а процент побед останется прежним.
+
+В исходниках этот путь проходит через [чтение протокола](../native/src/protocol.cpp), [analyze](../native/src/analytics.cpp) и [структуры результата](../native/include/tanksession/analytics.hpp). Сверить формулы можно с `_reference_summary()` в [адаптере Python](../tools/native_report.py).
 
 ## Сборка и тесты
 
