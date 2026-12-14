@@ -61,7 +61,7 @@
 
 ## Что проверено
 
-Для [коммита RC8](https://github.com/xeemoff/tanksession-analytics/commit/1527a1d20b61dabe029a799afd4f372740ff269e) прошли [9 из 9 заданий основной ветки](https://github.com/xeemoff/tanksession-analytics/actions/runs/49285856805) и [11 из 11 заданий выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49285856705). Проверили Python, C++ и интерфейс, выполнили 52 сценария Chromium и обновление с RC4 на тестовой установке Windows.
+Для [коммита RC9](https://github.com/xeemoff/tanksession-analytics/commit/c0790b8403c9f190c88423c0e4bb7195dc689ca8) прошли [9 из 9 заданий основной ветки](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198862) и [11 из 11 заданий выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198519). На Windows проверили создание и замену ярлыка во временной папке, уведомления Проводника, ширину кнопки темы и обновление с RC4. В Chromium прошли 52 сценария. Появление значка на рабочем столе без F5 и работу в ангаре предстоит проверить на компьютере игрока.
 
 [Результаты и контрольные суммы](docs/READINESS_2_0_0_RU.md) · [Протокол проверок в игре](docs/CLIENT_VALIDATION_RU.md) · [История изменений](CHANGELOG.md) · [План развития](docs/roadmap.md)
 

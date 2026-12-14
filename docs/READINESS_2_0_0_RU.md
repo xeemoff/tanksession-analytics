@@ -2,7 +2,20 @@
 
 ## Публикация RC9
 
-[2.0.0-rc9](releases/v2.0.0-rc9.md) — кандидат для клиента **1.47.0.0**. После создания или замены ярлыка менеджер уведомляет Проводник Windows. Ширина кнопки темы учитывает обе надписи.
+14 декабря 2026 года опубликован [предварительный выпуск 2.0.0-rc9](https://github.com/xeemoff/tanksession-analytics/releases/tag/v2.0.0-rc9) для клиента **1.47.0.0**. Тег [`v2.0.0-rc9`](https://github.com/xeemoff/tanksession-analytics/tree/v2.0.0-rc9) указывает на [`c0790b8`](https://github.com/xeemoff/tanksession-analytics/commit/c0790b8403c9f190c88423c0e4bb7195dc689ca8). Прошли [9 из 9 заданий в main](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198862) и [11 из 11 заданий выпуска](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198519). [Патчноуты](releases/v2.0.0-rc9.md)
+
+| Файл выпуска | SHA-256 |
+|---|---|
+| `TankSession_Analytics_2.0.0-rc9_Windows.zip` | `76f099ed009bfa68f0cc9ea27a1fb64a19a7f2442baf8a28df085e1dd52d6dd0` |
+| `ru.tanksession.analytics_2.0.0-rc9.mtmod` | `30948af727075d7e66219f57eadce3acd4654d2a4a0296512c82fbd331cbf3ab` |
+
+Хеши всех десяти файлов на GitHub совпали с хешами файлов из сборки. Пакет внутри Windows-архива побайтно совпал с отдельным файлом мода.
+
+| Автоматическая проверка | Подтверждённый результат |
+|---|---|
+| [Windows и PowerShell 5.1](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198519/job/151808013130) | Из 559 тестов Python 3.12 прошли 553, пропущены 6. Проверены уведомления при создании и замене ярлыка в папке с кириллицей, сохранение ярлыка при сбое уведомления, ширина кнопки темы и сравнение номеров RC9 и RC10. |
+| [Обновление с RC4](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198519/job/151809314639) | Менеджер из RC4 установил архив RC9 на тестовой установке Windows. Проверены версии, резервные копии, сохранность тестовой истории и соседнего мода. |
+| [Интерфейс](https://github.com/xeemoff/tanksession-analytics/actions/runs/49333198519/job/151808013212) | Прошли 70 тестов интерфейса и 52 сценария Chromium. |
 
 На компьютере игрока проверь [переход с RC8](CHECK_CLIENT_RU.md#первые-проверки-на-14700). При первом создании ярлык должен появиться без F5, при повторном — остаться в одном экземпляре. Сверь видимость обеих надписей кнопки темы при своём масштабе Windows. Результаты для этой сборки заноси в [протокол RC9](CLIENT_VALIDATION_RU.md#200-rc9).
 
