@@ -108,7 +108,7 @@ function Get-TankSessionUpdate($version, $preview) {
 }
 function Get-TankSessionOpenWGRelease { throw 'offline' }
 function Invoke-TankSessionScheduledBackup($game, $days) {
-    [PSCustomObject]@{ Message = "backup $days $game" }
+    [PSCustomObject]@{ Message = "backup $days $game"; Path=$null }
 }
 """, encoding='utf-8-sig')
         state = self.run_ps("""
@@ -155,8 +155,10 @@ $script:TsaBundle = @{ client_versions=@('1.47.0.0') }
 $script:TsaForm = @{ UseWaitCursor=$false }
 $script:TsaDependency = $script:TsaProgress = @{Text=''}
 $script:TsaVersion = @{Text='1.47.0.0';Enabled=$true}
-$script:TsaPath = $script:TsaPreview = $script:TsaBackupDays = $script:TsaRetain = $script:TsaAutoCheck = $script:TsaPrepareF8 = @{Enabled=$true}
+$script:TsaPreview = $script:TsaBackupDays = $script:TsaRetain = $script:TsaAutoCheck = $script:TsaPrepareF8 = @{Enabled=$true}
 function Refresh-TsaBackups {}
+$script:TsaPath = @{ Text=$env:TSA_GAME; Enabled=$true }
+$script:TsaCheckedPath = $script:TsaPath.Text
 function Set-TsaInstallIndicators($package, $loader) {}
 function Write-TsaStatus($text) { throw $text }
 Refresh-TsaClientStatus
@@ -164,10 +166,15 @@ $before = $script:TsaDependency.Text
 Invoke-TsaAction {
     [IO.File]::WriteAllText((Join-Path (Get-TankSessionClientFolder $env:TSA_GAME '1.47.0.0') 'net.openwg.gameface_1.2.2.mtmod'), 'fixture')
 }
-@{Before=$before; After=$script:TsaDependency.Text}
+$after = $script:TsaDependency.Text
+$script:TsaPath.Text = 'uncommitted edit'
+Refresh-TsaClientStatus
+@{Before=$before; After=$after; Edited=$script:TsaDependency.Text}
 """)
         self.assertNotEqual(result['Before'], result['After'])
         self.assertIn('1.2.2', result['After'])
+        self.assertNotIn('1.2.2', result['Edited'])
+        self.assertIn('Подтвердите выбор папки', result['Edited'])
 
     def test_selection_guard_between_preview_and_write(self):
         selection = "Get-TankSessionClientSelection $env:TSA_GAME '1.47.0.0'"

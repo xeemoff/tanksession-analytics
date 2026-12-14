@@ -20,6 +20,7 @@ $script:TsaAvailable = $null
 $script:TsaUpdateButton = $null
 $script:TsaProgressText = ''
 $script:TsaListedGame = ''
+$script:TsaCheckedPath = ''
 $script:TsaFolders = ''
 $script:TsaDetection = [PSCustomObject]@{ State = 'unknown'; Version = ''; Message = '' }
 $script:TsaPreferences = Read-TankSessionPreferences
@@ -136,6 +137,7 @@ function Set-TsaControlColors($Control) {
         $Control.BackColor = $p.Button
         switch ($role) {
             'Primary' {
+                if (-not $Control.Enabled) { break }
                 $Control.ForeColor = [Drawing.Color]::White
                 $Control.BackColor = $p.Primary
                 $Control.FlatAppearance.BorderColor = $p.Primary
@@ -272,6 +274,11 @@ function Save-TsaPreferences {
 
 function Refresh-TsaClientStatus {
     Set-TsaInstallIndicators $null $null
+    # Alt+Tab can activate the form before the folder field has been validated.
+    if ($script:TsaCheckedPath -cne $script:TsaPath.Text) {
+        $script:TsaDependency.Text = 'Подтвердите выбор папки для проверки файлов.'
+        return
+    }
     $script:TsaDependency.Text = $script:TsaDetection.Message
     if (-not $script:TsaListedGame -or -not $script:TsaVersion.Text) { return }
     try {
@@ -305,6 +312,7 @@ function Refresh-TsaGame([string]$PreferredClient = '') {
             $detection.State -eq $script:TsaDetection.State -and -not $PreferredClient) { $PreferredClient = $script:TsaVersion.Text }
     $script:TsaDetection = $detection
     $script:TsaListedGame = $game
+    $script:TsaCheckedPath = $script:TsaPath.Text
     $script:TsaFolders = $versions -join ','
     $picked = Select-TankSessionClient $detection $versions $game $script:TsaPreferences $PreferredClient
     $script:TsaChangingGame = $true
@@ -370,7 +378,8 @@ function Receive-TsaWorkers {
                     Write-TsaStatus $(if ($result.Available) { 'Доступна версия TankSession ' + $result.Available + '. Нажмите «Скачать и обновить».' } else { 'TankSession: более новой версии в выбранном канале нет.' }) Success
                 }
             } elseif ($kind -eq 'OpenWG' -or $job.Key -ceq ($script:TsaListedGame + '|' + $script:TsaBackupDays.Value)) {
-                Write-TsaStatus $items[-1].Message Success
+                $severity = if ($kind -eq 'Backup' -and -not $items[-1].Path) { 'Warning' } else { 'Success' }
+                Write-TsaStatus $items[-1].Message $severity
             }
         } catch { Write-TsaStatus ($kind + ' — ' + $_.Exception.Message) Error }
         finally { $job.Pipe.Dispose(); $script:TsaWorkers.Remove($kind) }
@@ -543,12 +552,7 @@ Add-TsaButton $row 'Вернуть пакет' 'Заменит мод верси
         Write-TsaStatus ('Предыдущий пакет восстановлен. Заменённый пакет сохранён: ' + $result.Backup) Success
     }
 }
-$script:TsaPath.Add_TextChanged({
-    if ($script:TsaPath.Text -ne $script:TsaListedGame) {
-        Set-TsaInstallIndicators $null $null
-        $script:TsaDependency.Text = 'Подтвердите выбор папки для проверки файлов.'
-    }
-})
+$script:TsaPath.Add_TextChanged({ Refresh-TsaClientStatus })
 $script:TsaPath.Add_SelectedIndexChanged({ Refresh-TsaGame })
 $script:TsaPath.Add_Validated({ Refresh-TsaGame })
 $script:TsaVersion.Add_SelectedIndexChanged({
@@ -813,6 +817,9 @@ $script:TsaLogGrip.Add_KeyDown({
 $script:TsaForm.Controls.Add($script:TsaLogGrip)
 $script:TsaForm.Controls.Add($script:TsaLogPane)
 $script:TsaLogGrip.BringToFront()
+foreach ($button in $script:TsaButtons) {
+    if ($button.Tag -eq 'Primary') { $button.Add_EnabledChanged({ Set-TsaControlColors $this }) }
+}
 Update-TsaTheme
 $script:TsaTheme.Add_CheckedChanged({ Update-TsaTheme; Save-TsaPreferences })
 $script:TsaForm.Add_FormClosing({ if (-not $_.Cancel -and -not $SmokeTest) { Save-TsaWindowSize } })
