@@ -360,3 +360,84 @@ test('light Coach explanation keeps legible text on hover and keyboard focus', a
   await button.press('Enter');
   await expect(page.locator('#coach-explanation')).toBeVisible();
 });
+
+test('hints explain periods, stay inside the panel and never consume a click', async ({ page }) => {
+  await nativeHost(page, { theme: 'light' });
+  const hint = page.getByRole('tooltip');
+  const panel = page.locator('.panel');
+  const period = page.getByRole('button', { name: '10 боёв', exact: true });
+  const count = await page.getByTestId('battle-count').textContent();
+  await period.hover();
+  await expect(hint).toContainText('20 боёв');
+  await expect(hint).toContainText('с предыдущими 10');
+  await expect(period).toHaveAttribute('aria-describedby', 'control-hint');
+  await expect(hint).toHaveCSS('pointer-events', 'none');
+  expect(await contrastRatio(hint)).toBeGreaterThanOrEqual(4.5);
+  await page.screenshot({ path: 'test-results/hangar-hint.png', animations: 'disabled' });
+  await page.mouse.move(0, 0);
+  await expect(hint).toBeHidden();
+  await expect(period).not.toHaveAttribute('aria-describedby', 'control-hint');
+  for (const name of ['Закрыть панель', 'Прокрутить вниз', 'Выбрать танк']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.hover();
+    await expect(hint).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    const tip = (await hint.boundingBox())!;
+    const anchor = (await button.boundingBox())!;
+    expect(tip.x).toBeGreaterThanOrEqual(box.x);
+    expect(tip.x + tip.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(tip.y).toBeGreaterThanOrEqual(box.y);
+    expect(tip.y + tip.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(tip.y + tip.height <= anchor.y || tip.y >= anchor.y + anchor.height).toBeTruthy();
+  }
+  await expect(page.getByTestId('battle-count')).toHaveText(count!);
+  await page.locator('.picker-trigger .picker-label').click();
+  await expect(hint).toBeHidden();
+  await expect(page.getByRole('listbox')).toBeVisible();
+});
+
+test('keyboard hints dismiss before the panel and disabled buttons explain their state', async ({ page }) => {
+  await nativeHost(page);
+  const hint = page.getByRole('tooltip');
+  const history = page.getByRole('button', { name: 'История боёв', exact: true });
+  await page.getByRole('button', { name: 'Динамика и цели', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(history).toBeFocused();
+  await expect(hint).toContainText('конкретный бой');
+  await page.keyboard.press('Escape');
+  await expect(hint).toBeHidden();
+  await expect(history).toBeFocused();
+  await page.keyboard.press('Enter');
+  const back = page.getByRole('button', { name: 'Предыдущая страница боёв' });
+  await expect(back).toBeDisabled();
+  await back.hover();
+  await expect(hint).toContainText('на первой странице');
+  await page.locator('#panel-content').dispatchEvent('scroll');
+  await expect(hint).toBeHidden();
+});
+
+test('each section and its chart and filter controls have non-empty help text', async ({ page }) => {
+  await nativeHost(page);
+  const tabs = page.locator('.section-tabs button');
+  expect(await tabs.count()).toBe(7);
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    await expect(page.locator('.screen-content')).toBeVisible();
+    const missing = await page.locator('button, [role="button"], input').evaluateAll(controls =>
+      controls.filter(el => !el.getAttribute('data-hint')?.trim() || el.hasAttribute('title')).map(el => el.outerHTML));
+    expect(missing).toEqual([]);
+  }
+});
+
+test('last vehicle hint uses that vehicle’s count and the selected window', async ({ page }) => {
+  await nativeHost(page);
+  await page.getByRole('button', { name: '100 боёв', exact: true }).click();
+  const coach = page.getByRole('button', { name: 'Разобрать последнюю машину' });
+  await coach.hover();
+  const hint = page.getByRole('tooltip');
+  await expect(hint).toContainText('из 200 боёв');
+  const text = await hint.innerText();
+  await coach.click();
+  const count = await page.getByTestId('battle-count').innerText();
+  expect(text).toContain('записано ' + count + ' из 200');
+});

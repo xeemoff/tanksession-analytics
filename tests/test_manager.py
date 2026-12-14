@@ -83,6 +83,13 @@ class WindowsManagerTests(ReleaseFixture):
         constructed = json.loads(result.stdout)
         self.assertEqual(constructed['Status'], 'constructed')
         self.assertGreaterEqual(constructed['Buttons'], 10)
+        hints = constructed['ButtonHints']
+        self.assertEqual(len(hints), constructed['Buttons'])
+        for label, hint in hints.items():
+            self.assertTrue(hint.strip(), label)
+            self.assertNotEqual(hint.strip(), label)
+        self.assertIn('перезапустится', hints['Скачать и обновить'])
+        self.assertIn('заменит историю', hints['Импортировать снимок…'])
         self.assertEqual(constructed['Client'], '')
         self.assertTrue(Path(constructed['Game']).samefile(self.game))
         self.assertIn('несколько версий', constructed['ClientStatus'])

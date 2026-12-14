@@ -47,7 +47,8 @@ export function VehicleCard({ vehicle, selected = false, onSelect }: { vehicle: 
     <VehicleArt vehicleClass={vehicle.vehicle_class} />
     <div className="vehicle-card-name"><h3>{vehicleLabel(vehicle.name, vehicle.label)}</h3><span>{vehicle.vehicle_nation ? nationLabels[vehicle.vehicle_nation] || vehicle.vehicle_nation : 'Нация неизвестна'}</span></div>
     <div className="vehicle-card-footer"><span><strong>{formatNumber(vehicle.battles)}</strong> сохранённых боёв</span>
-      {onSelect && <Button type="button" disabled={selected} onClick={() => onSelect(vehicle.name)} aria-label={'Выбрать ' + vehicleLabel(vehicle.name, vehicle.label)}>{selected ? 'Выбрано' : 'Выбрать'}</Button>}</div>
+      {onSelect && <Button type="button" hint={selected ? 'Эта машина уже выбрана. Вернуться ко всем боям можно через фильтр «Вся техника».' : 'Покажет статистику только этой машины во всех разделах панели.'}
+        disabled={selected} onClick={() => onSelect(vehicle.name)} aria-label={'Выбрать ' + vehicleLabel(vehicle.name, vehicle.label)}>{selected ? 'Выбрано' : 'Выбрать'}</Button>}</div>
     <p className="vehicle-art-note">Схема класса, не модель машины. Характеристики — только из сохранённых данных.</p>
   </article>;
 }
@@ -61,9 +62,13 @@ export function VehicleCollection({ snapshot, onSelect }: { snapshot: Snapshot; 
   const current = Math.min(page, pages - 1);
   return <section className="vehicle-collection" aria-label="Карточки техники">
     <div className="section-heading"><div><h2>Техника в вашей истории</h2><p className="section-description">{vehicles.length + ' машин · характеристики без догадок по названию'}</p></div>
-      <label className="search-field"><span className="sr-only">Найти карточку техники</span><input type="search" value={query} maxLength={64} placeholder="Название, класс, нация" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label></div>
+      <label className="search-field"><span className="sr-only">Найти карточку техники</span><input type="search" data-hint="Введите часть названия, класс, уровень или нацию. Поиск сразу отберёт подходящие карточки." value={query} maxLength={64} placeholder="Название, класс, нация" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label></div>
     <div className="vehicle-card-grid">{vehicles.slice(current * 3, current * 3 + 3).map(vehicle => <VehicleCard key={vehicle.name} vehicle={vehicle} selected={snapshot.selection.vehicle === vehicle.name} onSelect={onSelect} />)}</div>
     {vehicles.length === 0 && <div className="chart-empty"><strong>Техника не найдена</strong><span>Попробуйте другое название или очистите поиск.</span></div>}
-    <div className="page-controls"><Button type="button" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Предыдущие карточки техники">Назад</Button><span>{String(current + 1) + ' / ' + pages}</span><Button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)} aria-label="Следующие карточки техники">Далее</Button></div>
+    <div className="page-controls">
+      <Button type="button" hint={current === 0 ? 'Вы уже на первой странице с карточками техники.' : 'Покажет предыдущие карточки техники.'} disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Предыдущие карточки техники">Назад</Button>
+      <span>{String(current + 1) + ' / ' + pages}</span>
+      <Button type="button" hint={current + 1 >= pages ? 'Вы уже на последней странице с карточками техники.' : 'Покажет следующие карточки техники.'} disabled={current + 1 >= pages} onClick={() => setPage(current + 1)} aria-label="Следующие карточки техники">Далее</Button>
+    </div>
   </section>;
 }

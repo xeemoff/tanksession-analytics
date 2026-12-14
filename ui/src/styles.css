@@ -788,3 +788,11 @@ button { transition: background-color 130ms ease-out, border-color 130ms ease-ou
 .native-gameface .activity-cell { min-height: 48px; }
 .native-gameface .activity-grid-hours .activity-cell { min-height: 66px; }
 .native-gameface .activity-grid-weekdays .activity-cell { min-height: 100px; }
+
+/* Shared overlay for mouse and keyboard. Never block the control underneath. */
+.control-hint {
+  display: none; position: absolute; z-index: 30; left: 0; top: 0; pointer-events: none;
+  padding: 10px 14px; border: 1px solid #909d80; border-left: 3px solid #e4bc76;
+  border-radius: 6px; background: #1b261f; color: #faf8ee;
+  font-size: 15px; line-height: 21px; white-space: normal; overflow-wrap: break-word;
+}

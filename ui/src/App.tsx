@@ -22,6 +22,25 @@ const SECTIONS: Array<{ id: PanelSection; label: string }> = [
   { id: 'progress', label: 'Прогресс' }, { id: 'dynamics', label: 'Динамика и цели' }, { id: 'history', label: 'История боёв' }, { id: 'summary', label: 'Сводка' },
   { id: 'analytics', label: 'Аналитика' }, { id: 'reports', label: 'Отчёты' }, { id: 'settings', label: 'Настройки' }
 ];
+const sectionHints: Record<PanelSection, string> = {
+  progress: 'Покажет ваши результаты и сравнит две серии боёв на одной машине.',
+  dynamics: 'Посмотрите, как менялся урон от боя к бою и сколько осталось до личной цели.',
+  history: 'Здесь можно найти конкретный бой и посмотреть его результат, опыт и кредиты.',
+  summary: 'Покажет итоги по дням и технике, серии побед и результаты отдельных игровых сессий.',
+  analytics: 'Узнайте, на каких картах вы играли, как менялись результаты и сколько кредитов приносила техника.',
+  reports: 'Соберёт итоги за 7 дней, 30 дней или всю сохранённую историю.',
+  settings: 'Здесь можно изменить вид панели, задать цель и сохранить бои в файл CSV.'
+};
+const moduleHints: Record<DashboardModule, string> = {
+  metrics: 'Покажет число боёв, долю побед и средний урон.',
+  coach: 'Сравните средний урон в двух сериях боёв на одной машине.',
+  vehicle: 'Откроет карточку выбранной машины или список доступной техники.',
+  chart: 'Посмотрите урон за каждый бой или среднее за несколько боёв подряд.',
+  goals: 'Покажет, как близко вы подошли к своей цели по среднему урону.',
+  activity: 'Покажет, в какие дни и часы приходили результаты боёв.',
+  economy: 'Покажет, сколько кредитов вы получили и сколько осталось после расходов.',
+  reports: 'Покажет краткий отчёт за выбранный срок.'
+};
 const PAGE_SIZE = 5;
 
 const goalLabels: Record<Goal['status'], string> = {
@@ -37,10 +56,10 @@ function SourceBadge({ mode }: { mode: Mode }) {
 }
 
 
-function Metric({ label, value, detail, emphasis = false, testId }: {
-  label: string; value: string; detail: string; emphasis?: boolean; testId?: string;
+function Metric({ label, value, detail, hint, emphasis = false, testId }: {
+  label: string; value: string; detail: string; hint: string; emphasis?: boolean; testId?: string;
 }) {
-  return <div className={'metric-card' + (emphasis ? ' metric-emphasis' : '')}>
+  return <div data-hint={hint} className={'metric-card' + (emphasis ? ' metric-emphasis' : '')}>
     <span className="eyebrow">{label}</span><strong data-testid={testId} className="metric-value">{value}</strong>
     <span className="metric-detail">{detail}</span>
   </div>;
@@ -78,7 +97,7 @@ export function Trend({ series, windowSize }: { series: Snapshot['series']; wind
     <svg className="trend-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="group" aria-label="Динамика среднего урона">
       {[22, 79, 137].map(row => <path key={row} d={'M 0 ' + row + ' L 600 ' + row} stroke="#344139" strokeWidth="1" fill="none" />)}
       {paths.map((path, index) => <path key={index} d={path} stroke="#dfb875" strokeWidth="2.5" fill="none" />)}
-      {series.map((point, index) => point.avg_damage === null ? null : <circle key={point.battle} className="trend-point" data-trend-index={index}
+      {series.map((point, index) => point.avg_damage === null ? null : <circle key={point.battle} className="trend-point" data-trend-index={index} data-hint={description(point)}
         cx={x(index)} cy={y(point.avg_damage)} r={index === selectedIndex ? 5 : 3} fill="#dfb875" role="button" tabIndex={index === selectedIndex ? 0 : -1}
         aria-label={description(point)} aria-pressed={index === selectedIndex} onClick={() => setSelectedBattle(point.battle)} onFocus={() => setSelectedBattle(point.battle)}
         onMouseEnter={() => setSelectedBattle(point.battle)} onKeyDown={event => {
@@ -89,7 +108,7 @@ export function Trend({ series, windowSize }: { series: Snapshot['series']; wind
           const position = indices.indexOf(index);
           const next = indices[(position + (event.key === 'ArrowRight' ? 1 : indices.length - 1)) % indices.length];
           event.currentTarget.ownerSVGElement?.querySelector<SVGElement>('[data-trend-index="' + next + '"]')?.focus();
-        }}><title>{description(point)}</title></circle>)}
+        }} />)}
     </svg>
     <div className="chart-axis"><span>{'Бой ' + series[0].battle}</span><span>{formatNumber(min) + ' — ' + formatNumber(max) + ' урона'}</span><span>{'Бой ' + series[series.length - 1].battle}</span></div>
     <p className="trend-selection" aria-live="polite" data-testid="trend-detail">{description(active)}</p>
@@ -109,7 +128,7 @@ export function DamageBars({ points }: { points: BattlePoint[] }) {
     <div className="chart-range"><span>{known ? formatNumber(Math.max(...points.map(point => point.damage || 0))) : '—'}</span><span>УРОН ЗА БОЙ</span></div>
     <div className="damage-bars" role="group" aria-label="Урон отдельных боёв">
       {points.map(point => <Button key={point.battle} type="button" className={'damage-column damage-' + point.outcome + (active.battle === point.battle ? ' selected' : '')}
-        aria-label={description(point)} title={description(point)} aria-pressed={active.battle === point.battle} onClick={() => setSelected(point.battle)} onFocus={() => setSelected(point.battle)} onKeyDown={event => {
+        aria-label={description(point)} hint={description(point) + '. Выберите столбец, чтобы оставить результат под графиком.'} aria-pressed={active.battle === point.battle} onClick={() => setSelected(point.battle)} onFocus={() => setSelected(point.battle)} onKeyDown={event => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
           event.preventDefault();
           const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('button'));
@@ -134,8 +153,8 @@ function DamagePanel({ snapshot }: { snapshot: Snapshot }) {
   return <section className="trend-card">
     <div className="section-heading"><h2>Динамика урона</h2><span className="subtle-tag">{rolling || !points ? 'ОКНО ' + snapshot.selection.window : 'ДО 24 БОЁВ'}</span></div>
     {points && <div className="insight-switch" role="group" aria-label="Вид графика">
-      <Button type="button" className={!rolling ? 'active' : ''} aria-pressed={!rolling} onClick={() => setRolling(false)}>Урон за бой</Button>
-      <Button type="button" className={rolling ? 'active' : ''} aria-pressed={rolling} onClick={() => setRolling(true)}>Скользящее среднее</Button>
+      <Button type="button" hint="Покажет до 24 последних боёв. Выберите столбец, чтобы увидеть урон и исход боя." className={!rolling ? 'active' : ''} aria-pressed={!rolling} onClick={() => setRolling(false)}>Урон за бой</Button>
+      <Button type="button" hint={'Каждая точка показывает средний урон за последние ' + snapshot.selection.window + ' боёв к этому моменту. Новый бой сдвигает расчёт на один шаг.'} className={rolling ? 'active' : ''} aria-pressed={rolling} onClick={() => setRolling(true)}>Скользящее среднее</Button>
     </div>}
     {!rolling && points ? <DamageBars points={points} /> : <><Trend series={snapshot.series} windowSize={snapshot.selection.window} />
       {snapshot.coach ? <p className="trend-note">Скользящее среднее: для точки нужен известный урон минимум в 70% боёв окна.</p> : <Comparison snapshot={snapshot} />}</>}
@@ -145,7 +164,8 @@ function DamagePanel({ snapshot }: { snapshot: Snapshot }) {
 function PendingNotice({ snapshot }: { snapshot: Snapshot }) {
   const pending = snapshot.insights?.pending_count;
   if (pending === null || pending === undefined) return null;
-  return <div className={'pending-note' + (pending > 0 ? ' pending-warning' : '')} role="status" data-testid="pending-note">
+  return <div className={'pending-note' + (pending > 0 ? ' pending-warning' : '')} role="status" data-testid="pending-note"
+    data-hint={pending ? 'Мод ещё ждёт данные от игры. Часть этих боёв уже может быть в истории с неполными данными. Счётчик относится ко всему аккаунту.' : 'Сейчас мод не ждёт дополнительных данных по этому аккаунту.'}>
     <span>{'Незакрытые ожидания аккаунта: ' + pending + '.'}</span>
     {pending > 0 && <span>Часть результатов может быть недоступна или неполна; статистика отражает только сохранённые записи.</span>}
   </div>;
@@ -173,9 +193,9 @@ export function InsightsView({ snapshot }: { snapshot: Snapshot }) {
     </div>}
     <div className="section-heading"><h2>Сводка по выборке</h2><span className="subtle-tag">ПО СОХРАНЁННЫМ ДАННЫМ</span></div>
     <div className="insight-switch" role="group" aria-label="Группировка сводки">
-      <Button type="button" className={group === 'totals' ? 'active' : ''} aria-pressed={group === 'totals'} onClick={() => { setGroup('totals'); setPage(0); }}>Итоги</Button>
-      <Button type="button" className={group === 'days' ? 'active' : ''} aria-pressed={group === 'days'} onClick={() => { setGroup('days'); setPage(0); }}>По дням</Button>
-      <Button type="button" className={group === 'tanks' ? 'active' : ''} aria-pressed={group === 'tanks'} onClick={() => { setGroup('tanks'); setPage(0); }}>По технике</Button>
+      <Button type="button" hint="Покажет исходы боёв, последнюю серию и среднюю помощь союзникам." className={group === 'totals' ? 'active' : ''} aria-pressed={group === 'totals'} onClick={() => { setGroup('totals'); setPage(0); }}>Итоги</Button>
+      <Button type="button" hint="Сгруппирует бои по дате получения результата. Видны до 14 последних дней." className={group === 'days' ? 'active' : ''} aria-pressed={group === 'days'} onClick={() => { setGroup('days'); setPage(0); }}>По дням</Button>
+      <Button type="button" hint="Покажет до 20 машин, на которых вы провели больше всего записанных боёв." className={group === 'tanks' ? 'active' : ''} aria-pressed={group === 'tanks'} onClick={() => { setGroup('tanks'); setPage(0); }}>По технике</Button>
     </div>
     {group !== 'totals' && <><div className="history-table insight-table" role="table" aria-label="Сводка результатов">
       <div className="history-row history-head" role="row"><span role="columnheader" className="insight-label">{group === 'days' ? 'Дата получения' : 'Техника'}</span><span role="columnheader">Бои</span><span role="columnheader">Победы</span><span role="columnheader">Поражения</span><span role="columnheader">Ничьи</span><span role="columnheader">Побед, %</span><span role="columnheader">Ср. урон</span></div>
@@ -185,8 +205,8 @@ export function InsightsView({ snapshot }: { snapshot: Snapshot }) {
         <span role="cell">{formatNumber(row.summary.win_rate, 1)}</span><span role="cell">{formatNumber(row.summary.avg_damage)}</span>
       </div>)}
     </div>
-    <div className="page-controls"><Button type="button" aria-label="Предыдущая страница сводки" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</Button>
-      <span>{String(current + 1) + ' / ' + pages}</span><Button type="button" aria-label="Следующая страница сводки" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Далее</Button></div></>}
+    <div className="page-controls"><Button type="button" hint={current === 0 ? 'Вы уже на первой странице сводки.' : 'Покажет предыдущую страницу сводки.'} aria-label="Предыдущая страница сводки" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</Button>
+      <span>{String(current + 1) + ' / ' + pages}</span><Button type="button" hint={current + 1 >= pages ? 'Вы уже на последней странице сводки.' : 'Покажет следующую страницу сводки.'} aria-label="Следующая страница сводки" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Далее</Button></div></>}
     <p className="trend-note">{group === 'days' ? 'До 14 последних дней по местному времени получения результатов, не начала боя.' : group === 'tanks' ? 'До 20 машин с наибольшим числом записанных боёв.' : 'Итоги относятся к выбранной технике и сохранённой истории.'} Процент побед — среди известных исходов, средний урон — среди известных значений.</p>
   </section>;
 }
@@ -205,7 +225,7 @@ function GoalCard({ goals, selected, editable = false }: { goals: Goal[]; select
   const ambiguous = goal.status === 'identity_ambiguous';
   return <section className="goal-card">
     <div className="section-heading"><h2>Личная цель</h2><span className="subtle-tag">{goal.window + ' БОЁВ'}</span></div>
-    {available.length > 1 && <div className="page-controls goal-navigation"><Button type="button" aria-label="Предыдущая цель" disabled={current === 0} onClick={() => setIndex(current - 1)}>Назад</Button><span>{String(current + 1) + ' / ' + available.length}</span><Button type="button" aria-label="Следующая цель" disabled={current + 1 >= available.length} onClick={() => setIndex(current + 1)}>Далее</Button></div>}
+    {available.length > 1 && <div className="page-controls goal-navigation"><Button type="button" hint={current === 0 ? 'Это первая цель в списке.' : 'Покажет прогресс по предыдущей цели.'} aria-label="Предыдущая цель" disabled={current === 0} onClick={() => setIndex(current - 1)}>Назад</Button><span>{String(current + 1) + ' / ' + available.length}</span><Button type="button" hint={current + 1 >= available.length ? 'Это последняя цель в списке.' : 'Покажет прогресс по следующей цели.'} aria-label="Следующая цель" disabled={current + 1 >= available.length} onClick={() => setIndex(current + 1)}>Далее</Button></div>}
     <div className="goal-vehicle"><span className="target-symbol">◎</span><strong>{vehicleLabel(goal.vehicle, goal.vehicle_label)}</strong></div>
     <div className="goal-values"><strong>{formatNumber(goal.avg_damage)}</strong><span>{'/ ' + formatNumber(goal.target)}</span></div>
     <span className="small muted">средний урон за серию</span>
@@ -242,16 +262,18 @@ function ProgressDashboard({ snapshot, onSelectVehicle, onSaveGoal, busy }: { sn
   const [active, setActive] = useState<DashboardModule>(panels[0] || 'metrics');
   const current = panels.includes(active) ? active : panels[0];
   const summary = snapshot.summary;
+  const latest = snapshot.history[0];
+  const latestCount = latest && snapshot.vehicles.find(item => item.name === latest.vehicle)?.battles;
   const vehicle = snapshot.vehicles.find(item => item.name === (snapshot.selection.vehicle || snapshot.coach?.vehicle));
   return <section className="progress-dashboard" aria-label="Личная панель">
     {modules.includes('metrics') && <div className="metrics-row">
-      <Metric label="БОЁВ В ВЫБОРКЕ" value={formatNumber(summary.battles)} detail="По выбранной технике" testId="battle-count" />
-      <Metric label="ПОБЕДЫ" value={summary.win_rate === null ? '—' : formatNumber(summary.win_rate, 1) + '%'} detail={summary.wins + ' побед · ' + summary.losses + ' пораж. · ' + summary.draws + ' ничьих'} testId="win-rate" />
-      <Metric label="СРЕДНИЙ УРОН" value={formatNumber(summary.avg_damage)} detail={'Известен в ' + summary.damage_samples + ' из ' + summary.battles + ' боёв'} emphasis testId="average-damage" />
+      <Metric hint="Все сохранённые бои на выбранной технике. Кнопки 10, 30 и 100 меняют только длину сравниваемых серий и расчёт на графике." label="БОЁВ В ВЫБОРКЕ" value={formatNumber(summary.battles)} detail="По выбранной технике" testId="battle-count" />
+      <Metric hint="Число побед делится на число боёв с известным исходом. Ничьи входят в общее число боёв." label="ПОБЕДЫ" value={summary.win_rate === null ? '—' : formatNumber(summary.win_rate, 1) + '%'} detail={summary.wins + ' побед · ' + summary.losses + ' пораж. · ' + summary.draws + ' ничьих'} testId="win-rate" />
+      <Metric hint="Складываем известный урон и делим на число боёв с такими данными. Бои с нулевым уроном тоже учитываются." label="СРЕДНИЙ УРОН" value={formatNumber(summary.avg_damage)} detail={'Известен в ' + summary.damage_samples + ' из ' + summary.battles + ' боёв'} emphasis testId="average-damage" />
     </div>}
-    {panels.length > 1 && <div className="dashboard-module-tabs insight-switch" role="group" aria-label="Модули личной панели">{panels.map(item => <Button key={item} type="button" aria-pressed={current === item} className={current === item ? 'active' : ''} onClick={() => setActive(item)}>{moduleLabels[item]}</Button>)}</div>}
+    {panels.length > 1 && <div className="dashboard-module-tabs insight-switch" role="group" aria-label="Модули личной панели">{panels.map(item => <Button hint={moduleHints[item]} key={item} type="button" aria-pressed={current === item} className={current === item ? 'active' : ''} onClick={() => setActive(item)}>{moduleLabels[item]}</Button>)}</div>}
     {current && <div className="dashboard-panel" key={current}>
-      {current === 'coach' ? snapshot.coach ? <CoachCard coach={snapshot.coach} latestVehicle={snapshot.history[0]?.vehicle} latestVehicleLabel={snapshot.history[0]?.vehicle_label} onSelectVehicle={onSelectVehicle} onSaveGoal={onSaveGoal} busy={busy} /> : <FeatureUnavailable name="Разбор прогресса" />
+      {current === 'coach' ? snapshot.coach ? <CoachCard coach={snapshot.coach} latestVehicle={latest?.vehicle} latestVehicleLabel={latest?.vehicle_label} latestCount={latestCount} onSelectVehicle={onSelectVehicle} onSaveGoal={onSaveGoal} busy={busy} /> : <FeatureUnavailable name="Разбор прогресса" />
         : current === 'vehicle' ? vehicle ? <VehicleCard vehicle={vehicle} selected /> : <VehicleCollection snapshot={snapshot} onSelect={onSelectVehicle} />
           : current === 'chart' ? <DamagePanel snapshot={snapshot} />
             : current === 'goals' ? <GoalCard goals={snapshot.goals} selected={snapshot.selection.vehicle} editable={!!snapshot.workspace?.can_edit} />
@@ -324,23 +346,23 @@ export default function App() {
   const busy = state.phase === 'connecting' || state.phase === 'loading';
   const inactive = state.phase === 'connecting' || state.phase === 'closed';
   if (state.phase === 'closed') return <main className="page"><div className="closed-panel"><span className="brand-mark">TS</span><h1>Панель закрыта</h1>
-    {mode !== 'gameface' && <Button className="primary-button" type="button" onClick={() => setGeneration(generation + 1)}>Открыть снова</Button>}</div></main>;
+    {mode !== 'gameface' && <Button hint="Заново откроет панель и загрузит статистику." className="primary-button" type="button" onClick={() => setGeneration(generation + 1)}>Открыть снова</Button>}</div></main>;
   const preferences = state.appearance;
   const theme = preferences?.theme || 'hangar';
   return <main className={'page theme-' + theme}><div className={'panel theme-' + theme + (preferences?.density === 'compact' ? ' density-compact' : '') + (preferences?.contrast === 'high' ? ' contrast-high' : '') + (preferences?.motion === 'reduced' ? ' motion-reduced' : '')} aria-busy={busy}>
     <header className="panel-header"><div className="brand"><span className="brand-mark">TS</span><div><h1>TankSession<span className="brand-sub">ANALYTICS</span></h1><p>История боёв и личный прогресс</p></div></div>
-      <div className="header-actions"><SourceBadge mode={mode} /><Button type="button" className="icon-button refresh" aria-label="Обновить статистику" disabled={inactive || busy} onClick={() => control.current?.request()}>Обновить</Button>
-        <Button type="button" className="icon-button close" aria-label="Закрыть панель" onClick={() => control.current?.close()}>×</Button></div></header>
+      <div className="header-actions"><SourceBadge mode={mode} /><Button type="button" className="icon-button refresh" hint={busy ? 'Дождитесь загрузки статистики.' : 'Заново прочитает историю боёв и пересчитает статистику с теми же фильтрами.'} aria-label="Обновить статистику" disabled={inactive || busy} onClick={() => control.current?.request()}>Обновить</Button>
+        <Button type="button" className="icon-button close" hint={mode === 'gameface' ? 'Закроет статистику и вернёт вас в ангар. Чтобы открыть её снова, нажмите F8.' : 'Закроет панель. История боёв сохранится.'} aria-label="Закрыть панель" onClick={() => control.current?.close()}>×</Button></div></header>
     <div className="panel-content" id="panel-content" ref={panelContent} tabIndex={0} role="region" aria-label="Содержимое статистики" onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (handlePanelKey(event.currentTarget, event.key)) event.preventDefault();
     }}><div className="toolbar"><VehiclePicker vehicles={state.snapshot?.vehicles || []} selected={state.selection.vehicle} disabled={inactive || busy} onSelect={vehicle => choose({ ...state.selection, vehicle })} />
       <div className="period-control"><span className="field-label">ПЕРИОД СРАВНЕНИЯ</span><div className="period-buttons" role="group" aria-label="Размер периода">
-        {([10, 30, 100] as WindowSize[]).map(size => <Button key={size} type="button" aria-label={size + ' боёв'} aria-pressed={state.selection.window === size} disabled={inactive || busy}
+        {([10, 30, 100] as WindowSize[]).map(size => <Button hint={'Сравнит урон за последние ' + size + ' боёв с предыдущими ' + size + '. Нужно ' + size * 2 + ' боёв на одной машине. Общий счётчик не изменится.'} key={size} type="button" aria-label={size + ' боёв'} aria-pressed={state.selection.window === size} disabled={inactive || busy}
           className={state.selection.window === size ? 'active' : ''} onClick={() => choose({ ...state.selection, window: size })}>{size + ' боёв'}</Button>)}
       </div></div><span className="local-note"><span className="status-dot" />Данные на вашем компьютере</span></div>
       <div className="section-tabs" role="group" aria-label="Разделы статистики">
-        {SECTIONS.map(item => <Button type="button" key={item.id} aria-pressed={section === item.id} className={section === item.id ? 'active' : ''} disabled={inactive || busy} onClick={() => {
+        {SECTIONS.map(item => <Button type="button" hint={sectionHints[item.id]} key={item.id} aria-pressed={section === item.id} className={section === item.id ? 'active' : ''} disabled={inactive || busy} onClick={() => {
           setSection(item.id);
           if (item.id !== 'history' && state.selection.page) control.current?.request({ ...state.selection, page: 0 });
         }}>{item.label}</Button>)}
@@ -354,13 +376,13 @@ export default function App() {
             onSelectVehicle={vehicle => choose({ ...state.selection, vehicle })} />}</div>
         {busy && <p className="command-progress" role="status">Сохраняем изменения…</p>}
       </> : state.phase === 'error' ? <div className="empty-state error-state" role="alert">
-        <span className="large-symbol">!</span><h2>Данные сейчас недоступны</h2><p>{state.message}</p><Button className="primary-button" type="button" onClick={() => setGeneration(generation + 1)}>Повторить подключение</Button>
+        <span className="large-symbol">!</span><h2>Данные сейчас недоступны</h2><p>{state.message}</p><Button hint="Ещё раз запросит данные, чтобы открыть панель после ошибки." className="primary-button" type="button" onClick={() => setGeneration(generation + 1)}>Повторить подключение</Button>
       </div> : <div className="empty-state loading-state" role="status"><span className="loading-bar" /><h2>{state.phase === 'connecting' ? 'Подключаем панель' : 'Обновляем статистику'}</h2><p>Показатели появятся после получения данных.</p></div>}
     </div>
     <footer className="panel-footer"><span>{mode === 'demo' ? 'Демонстрация интерфейса · данные вымышлены' : 'Только собственные завершённые бои'}</span>
       {mode === 'gameface' && <div className="panel-scroll-buttons" role="group" aria-label="Прокрутка панели">
-        <Button type="button" aria-label="Прокрутить вверх" aria-controls="panel-content" title="Прокрутить вверх" onClick={() => { if (panelContent.current) scrollPanel(panelContent.current, -GAMEFACE_SCROLL_STEP * 2); }}>Вверх</Button>
-        <Button type="button" aria-label="Прокрутить вниз" aria-controls="panel-content" title="Прокрутить вниз" onClick={() => { if (panelContent.current) scrollPanel(panelContent.current, GAMEFACE_SCROLL_STEP * 2); }}>Вниз</Button>
+        <Button type="button" aria-label="Прокрутить вверх" aria-controls="panel-content" hint="Прокрутит содержимое панели чуть выше. Можно также использовать колесо мыши." onClick={() => { if (panelContent.current) scrollPanel(panelContent.current, -GAMEFACE_SCROLL_STEP * 2); }}>Вверх</Button>
+        <Button type="button" aria-label="Прокрутить вниз" aria-controls="panel-content" hint="Прокрутит содержимое панели чуть ниже. Можно также использовать колесо мыши." onClick={() => { if (panelContent.current) scrollPanel(panelContent.current, GAMEFACE_SCROLL_STEP * 2); }}>Вниз</Button>
       </div>}
       <span>{state.snapshot ? 'Обновлено ' + timeLabel(state.snapshot.updated_at) : 'TankSession Analytics'}</span></footer>
   </div></main>;

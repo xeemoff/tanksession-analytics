@@ -110,8 +110,10 @@ test('already handled, noncancelable, modified and horizontal wheel events never
 });
 
 test('buttons retain native disabled semantics and expose compatible visual states', () => {
-  const enabled = renderToStaticMarkup(<Button type="button" className="detail-button">Открыть</Button>);
-  const disabled = renderToStaticMarkup(<Button type="button" className="detail-button" disabled>Открыть</Button>);
+  const enabled = renderToStaticMarkup(<Button type="button" hint="Покажет детали боя." className="detail-button">Открыть</Button>);
+  const disabled = renderToStaticMarkup(<Button type="button" hint="Нет данных о бое." className="detail-button" disabled>Открыть</Button>);
+  assert.match(enabled, /data-hint="Покажет детали боя\."/);
+  assert.match(disabled, /data-hint="Нет данных о бое\."/);
   assert.match(enabled, /class="detail-button is-enabled"/);
   assert.doesNotMatch(enabled, / disabled=/);
   assert.match(disabled, /class="detail-button is-disabled"/);

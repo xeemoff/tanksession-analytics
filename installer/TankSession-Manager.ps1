@@ -59,11 +59,22 @@ function New-TsaRow {
     return $row
 }
 
-function Add-TsaButton($Row, [string]$Text, [scriptblock]$Action) {
+$script:TsaHints = New-Object Windows.Forms.ToolTip
+$script:TsaHints.InitialDelay = 450
+$script:TsaHints.ReshowDelay = 150
+$script:TsaHints.AutoPopDelay = 15000
+
+function Set-TsaHint($Control, [string]$Hint) {
+    $Control.AccessibleDescription = $Hint
+    $script:TsaHints.SetToolTip($Control, $Hint.Replace('. ', ".`r`n"))
+}
+
+function Add-TsaButton($Row, [string]$Text, [string]$Hint, [scriptblock]$Action) {
     $button = New-Object Windows.Forms.Button
     $button.Text = $Text; $button.AutoSize = $true
     $button.Padding = New-Object Windows.Forms.Padding 10, 5, 10, 5
     $button.Margin = New-Object Windows.Forms.Padding 0, 0, 10, 8
+    Set-TsaHint $button $Hint
     $button.Add_Click($Action)
     $Row.Controls.Add($button)
     $script:TsaButtons += $button
@@ -283,14 +294,15 @@ $row = New-TsaRow
 $script:TsaPath = New-Object Windows.Forms.ComboBox
 $script:TsaPath.Text = $(if ($SelectedGame) { $SelectedGame } else { $script:TsaPreferences.Game })
 $script:TsaPath.Width = 400; $script:TsaPath.AccessibleName = 'Папка игры'
+Set-TsaHint $script:TsaPath 'Выберите или введите путь к папке игры. Здесь должна быть папка mods.'
 $row.Controls.Add($script:TsaPath)
-Add-TsaButton $row 'Выбрать папку…' {
+Add-TsaButton $row 'Выбрать папку…' 'Выберите папку, где находятся mods и файл Tanki.exe или WorldOfTanks.exe.' {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     $dialog.Description = 'Папка игры, содержащая mods и WorldOfTanks.exe / Tanki.exe'
     if ($dialog.ShowDialog($script:TsaForm) -eq 'OK') { $script:TsaPath.Text = $dialog.SelectedPath; Refresh-TsaGame }
     $dialog.Dispose()
 }
-Add-TsaButton $row 'Найти игру' {
+Add-TsaButton $row 'Найти игру' 'Поищет игру на компьютере. Если найдётся несколько копий, выберите нужную из списка слева.' {
     Invoke-TsaAction {
         $found = @(Find-TankSessionGames)
         $script:TsaPath.Items.Clear()
@@ -309,8 +321,9 @@ $row.Controls.Add($versionLabel)
 $script:TsaVersion = New-Object Windows.Forms.ComboBox
 $script:TsaVersion.Width = 140; $script:TsaVersion.DropDownStyle = 'DropDownList'
 $script:TsaVersion.AccessibleName = 'Версия клиента для установки'
+Set-TsaHint $script:TsaVersion 'Выберите версию игры, которую запускаете. Именно для неё менеджер установит мод.'
 $row.Controls.Add($script:TsaVersion)
-Add-TsaButton $row 'Проверить' {
+Add-TsaButton $row 'Проверить' 'Проверит файлы мода и папку выбранной версии игры. Установка не начнётся.' {
     Invoke-TsaAction {
         $result = Install-TankSessionBundle $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text $true
         Write-TsaStatus ('Пакет, контрольные суммы и папка клиента проверены. ' + $result.Gameface.Message)
@@ -318,12 +331,13 @@ Add-TsaButton $row 'Проверить' {
 }
 $script:TsaPrepareF8 = New-Object Windows.Forms.CheckBox
 $script:TsaPrepareF8.AutoSize = $true; $script:TsaPrepareF8.Text = 'Подготовить F8'; $script:TsaPrepareF8.Checked = $true
+Set-TsaHint $script:TsaPrepareF8 'Если поставить галочку, менеджер предложит подготовить окно статистики. При необходимости он установит OpenWG и включит F8.'
 $row.Controls.Add($script:TsaPrepareF8)
-Add-TsaButton $row 'Подготовить / обновить' { Invoke-TsaAction { Invoke-TsaPreparation } }
-Add-TsaButton $row 'Диагностика F8' {
+Add-TsaButton $row 'Подготовить / обновить' 'Покажет, что нужно установить или обновить. Изменения начнутся только после вашего подтверждения.' { Invoke-TsaAction { Invoke-TsaPreparation } }
+Add-TsaButton $row 'Диагностика F8' 'Поможет понять, почему в ангаре не открывается статистика. Результаты проверки мода, OpenWG и настроек появятся внизу.' {
     Invoke-TsaAction { Write-TsaStatus (Get-TankSessionF8Diagnosis $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBundle).Message }
 }
-Add-TsaButton $row 'Удалить мод' {
+Add-TsaButton $row 'Удалить мод' 'После подтверждения удалит TankSession из выбранной версии игры. История боёв, настройки и резервные копии сохранятся.' {
     if ([Windows.Forms.MessageBox]::Show($script:TsaForm, 'Удалить пакеты TankSession из выбранной версии игры? История, настройки и резервные копии сохранятся.', 'Удаление мода', 'YesNo', 'Question') -ne 'Yes') { return }
     Invoke-TsaAction {
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text
@@ -331,7 +345,7 @@ Add-TsaButton $row 'Удалить мод' {
     }
 }
 
-Add-TsaButton $row 'Релизы OpenWG' { Start-Process 'https://gitlab.com/openwg/wot.gameface/-/releases' }
+Add-TsaButton $row 'Релизы OpenWG' 'Откроет в браузере страницу версий OpenWG. Этот загрузчик нужен для окна статистики по F8.' { Start-Process 'https://gitlab.com/openwg/wot.gameface/-/releases' }
 $script:TsaDependency = New-Object Windows.Forms.Label
 $script:TsaDependency.AutoSize = $true
 $script:TsaDependency.MaximumSize = New-Object Drawing.Size 700, 0
@@ -342,8 +356,9 @@ $row = New-TsaRow
 $script:TsaBackups = New-Object Windows.Forms.ComboBox
 $script:TsaBackups.Width = 550; $script:TsaBackups.DropDownStyle = 'DropDownList'
 $script:TsaBackups.AccessibleName = 'Резервные копии пакетов'
+Set-TsaHint $script:TsaBackups 'Выберите сохранённую версию мода для возврата. Для восстановления истории из ZIP нажмите «Импортировать снимок…».'
 $row.Controls.Add($script:TsaBackups)
-Add-TsaButton $row 'Вернуть пакет' {
+Add-TsaButton $row 'Вернуть пакет' 'Заменит мод версией из выбранной копии. Текущий пакет сохранится отдельно, история боёв останется прежней.' {
     Invoke-TsaAction {
         if ($script:TsaBackups.SelectedIndex -lt 0) { throw 'Выберите резервную копию пакета.' }
         $result = Set-TankSessionPackages $PSScriptRoot $script:TsaPath.Text $script:TsaVersion.Text $script:TsaBackups.Text
@@ -358,7 +373,7 @@ $script:TsaVersion.Add_SelectedIndexChanged({
 
 Add-TsaLabel 'История всех локальных аккаунтов и настройки: экспорт создаёт ZIP-снимок. Импорт заменяет файлы из снимка, предварительно сохраняя текущие данные. Архив содержит локальные ID; храните его как личный файл.'
 $row = New-TsaRow
-Add-TsaButton $row 'Экспорт / резервная копия…' {
+Add-TsaButton $row 'Экспорт / резервная копия…' 'Создаст ZIP с историей и настройками всех аккаунтов в этой игре. Архив можно перенести на другой компьютер.' {
     $dialog = New-Object Windows.Forms.SaveFileDialog
     $dialog.Filter = 'История TankSession (*.zip)|*.zip'
     $dialog.FileName = 'TankSession-history-' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '.zip'
@@ -371,7 +386,7 @@ Add-TsaButton $row 'Экспорт / резервная копия…' {
     }
     $dialog.Dispose()
 }
-Add-TsaButton $row 'Импортировать снимок…' {
+Add-TsaButton $row 'Импортировать снимок…' 'Сначала сохранит копию, затем заменит историю и настройки данными из ZIP. Бои из двух журналов не объединяются.' {
     $dialog = New-Object Windows.Forms.OpenFileDialog
     $dialog.Filter = 'История TankSession (*.zip)|*.zip'
     if ($dialog.ShowDialog($script:TsaForm) -eq 'OK') {
@@ -385,7 +400,7 @@ Add-TsaButton $row 'Импортировать снимок…' {
     }
     $dialog.Dispose()
 }
-Add-TsaButton $row 'Обновить список копий' { Invoke-TsaAction { Write-TsaStatus 'Список копий обновлён.' } }
+Add-TsaButton $row 'Обновить список копий' 'Заново найдёт копии мода для выбранной версии игры. Вы сможете выбрать одну из них рядом с кнопкой «Вернуть пакет».' { Invoke-TsaAction { Write-TsaStatus 'Список копий обновлён.' } }
 
 $row = New-TsaRow
 foreach ($field in @('BackupDays', 'Retain')) {
@@ -399,11 +414,18 @@ foreach ($field in @('BackupDays', 'Retain')) {
     if ($field -eq 'BackupDays') { $number.Maximum = 365; $script:TsaBackupDays = $number }
     else { $number.Minimum = 1; $number.Maximum = 100; $script:TsaRetain = $number }
     $number.Value = $script:TsaPreferences.$field
+    $hint = if ($field -eq 'BackupDays') {
+        'При открытии менеджера копия создаётся, если прошло указанное число дней. Укажите 0, чтобы отключить автокопии.'
+    } else {
+        'Столько последних автокопий останется после очистки. Изменение числа само по себе ничего не удаляет.'
+    }
+    Set-TsaHint $number $hint
+    Set-TsaHint $label $hint
     $row.Controls.Add($number)
 }
 $script:TsaBackupDays.Add_ValueChanged({ Save-TsaPreferences })
 $script:TsaRetain.Add_ValueChanged({ Save-TsaPreferences })
-Add-TsaButton $row 'Очистить старые автокопии…' {
+Add-TsaButton $row 'Очистить старые автокопии…' 'Покажет, какие автокопии можно удалить. Вы сможете проверить список и отменить удаление.' {
     Invoke-TsaAction {
         $game = Get-TankSessionGameRoot $script:TsaPath.Text
         $keep = [int]$script:TsaRetain.Value
@@ -417,7 +439,7 @@ Add-TsaButton $row 'Очистить старые автокопии…' {
         }
     }
 }
-Add-TsaButton $row 'Ярлык на рабочем столе' {
+Add-TsaButton $row 'Ярлык на рабочем столе' 'Создаст ярлык для запуска менеджера. После обновления этот же ярлык откроет новую версию.' {
     Invoke-TsaAction { Write-TsaStatus ('Ярлык менеджера: ' + (New-TankSessionDesktopShortcut $ManagerRoot)) }
 }
 
@@ -431,17 +453,28 @@ $script:TsaPreview.Add_CheckedChanged({
     Save-TsaPreferences
     if ($script:TsaAutoCheck.Checked) { Start-TsaChecks }
 })
+Set-TsaHint $script:TsaPreview 'Включает в поиск тестовые версии мода с пометкой RC. Снимите галочку, чтобы видеть только стабильные выпуски.'
 $row.Controls.Add($script:TsaPreview)
 $script:TsaAutoCheck = New-Object Windows.Forms.CheckBox
 $script:TsaAutoCheck.AutoSize = $true; $script:TsaAutoCheck.Text = 'Проверять при открытии'
 $script:TsaAutoCheck.Checked = $script:TsaPreferences.AutoCheck
 $script:TsaAutoCheck.Add_CheckedChanged({ Save-TsaPreferences; if ($script:TsaAutoCheck.Checked) { Start-TsaChecks } })
+Set-TsaHint $script:TsaAutoCheck 'При запуске менеджер проверит, есть ли обновления. Вы сами решите, когда их установить.'
 $row.Controls.Add($script:TsaAutoCheck)
-Add-TsaButton $row 'Проверить обновления' { Start-TsaChecks }
-Add-TsaButton $row 'Скачать и обновить' { Invoke-TsaAction { Invoke-TsaPreparation } }
+Add-TsaButton $row 'Проверить обновления' 'Поищет новые версии TankSession и OpenWG в интернете. Установка начнётся только по вашему запросу.' { Start-TsaChecks }
+Add-TsaButton $row 'Скачать и обновить' 'После подтверждения скачает и установит обновление мода. Менеджер тоже обновится и перезапустится.' { Invoke-TsaAction { Invoke-TsaPreparation } }
 $script:TsaUpdateButton = $script:TsaButtons[-1]
 $script:TsaUpdateButton.Enabled = $false
-Add-TsaButton $row 'Страница выпуска' { Start-Process $script:TsaReleaseUrl }
+# Disabled WinForms buttons pass mouse movement to their parent row.
+$row.Add_MouseMove({
+    $button = $script:TsaUpdateButton
+    $hint = if (-not $button.Enabled -and $button.Bounds.Contains($_.Location)) {
+        'Нажмите «Проверить обновления». Если есть новая версия мода, кнопка станет доступна.'
+    } else { '' }
+    if ($script:TsaHints.GetToolTip($this) -ne $hint) { $script:TsaHints.SetToolTip($this, $hint) }
+})
+$row.Add_MouseLeave({ $script:TsaHints.SetToolTip($this, '') })
+Add-TsaButton $row 'Страница выпуска' 'Откроет страницу TankSession на GitHub в браузере. Там можно прочитать об изменениях и скачать файлы вручную.' { Start-Process $script:TsaReleaseUrl }
 
 $script:TsaProgress = New-Object Windows.Forms.Label
 $script:TsaProgress.AutoSize = $true; $script:TsaProgress.Text = 'Готов к работе'
@@ -480,7 +513,11 @@ if ($StartupNotice) { Write-TsaStatus $StartupNotice }
 
 if ($SmokeTest) {
     [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-    [PSCustomObject]@{ Title = $script:TsaForm.Text; Buttons = $script:TsaButtons.Count; Client = $script:TsaVersion.Text; Version = $script:TsaBundle.version; Game = $script:TsaPath.Text; ManagerRoot = $ManagerRoot; IncludePreview = $script:TsaPreview.Checked; ClientStatus = $script:TsaDependency.Text; Detection = $script:TsaDetection.State; AutoCheck = $script:TsaAutoCheck.Checked; BackupDays = $script:TsaBackupDays.Value; Retain = $script:TsaRetain.Value; Status = 'constructed' } | ConvertTo-Json -Compress
+    $buttonHints = @{}
+    foreach ($button in $script:TsaButtons) {
+        $buttonHints[$button.Text] = $script:TsaHints.GetToolTip($button)
+    }
+    [PSCustomObject]@{ Title = $script:TsaForm.Text; Buttons = $script:TsaButtons.Count; ButtonHints = $buttonHints; Client = $script:TsaVersion.Text; Version = $script:TsaBundle.version; Game = $script:TsaPath.Text; ManagerRoot = $ManagerRoot; IncludePreview = $script:TsaPreview.Checked; ClientStatus = $script:TsaDependency.Text; Detection = $script:TsaDetection.State; AutoCheck = $script:TsaAutoCheck.Checked; BackupDays = $script:TsaBackupDays.Value; Retain = $script:TsaRetain.Value; Status = 'constructed' } | ConvertTo-Json -Compress
 } else { $null = $script:TsaForm.ShowDialog() }
 $timer.Dispose()
 foreach ($job in $script:TsaWorkers.Values) {
@@ -488,5 +525,6 @@ foreach ($job in $script:TsaWorkers.Values) {
     if ($job -ne $script:TsaWorkers['Backup']) { $null = $job.Pipe.BeginStop($null, $null) }
     try { $null = $job.Pipe.EndInvoke($job.Handle) } catch { } finally { $job.Pipe.Dispose() }
 }
+$script:TsaHints.Dispose()
 $script:TsaForm.Dispose()
 if ($null -ne $script:TsaRestart) { $script:TsaRestart }

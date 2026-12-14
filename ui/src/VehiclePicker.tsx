@@ -4,9 +4,12 @@ import { Snapshot } from './contracts';
 import { vehicleLabel, vehicleLabelFor } from './vehicleLabel';
 const PAGE_SIZE = 5;
 
-export function VehiclePicker({ vehicles, selected, disabled, onSelect }: {
-  vehicles: Snapshot['vehicles']; selected: string; disabled: boolean; onSelect: (vehicle: string) => void;
+export function VehiclePicker({ vehicles, selected, disabled, onSelect, context = 'filter' }: {
+  vehicles: Snapshot['vehicles']; selected: string; disabled: boolean; context?: 'filter' | 'goal'; onSelect: (vehicle: string) => void;
 }) {
+  const goal = context === 'goal';
+  const pickerHint = goal ? 'Выберите машину, для которой хотите задать цель по урону.'
+    : 'Выберите одну машину для сравнения серий или всю технику для общей статистики. Этот выбор влияет и на экспорт CSV.';
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState('');
@@ -41,21 +44,21 @@ export function VehiclePicker({ vehicles, selected, disabled, onSelect }: {
   }}>
     <span className="field-label">ТЕХНИКА</span>
     <Button className="picker-trigger" type="button" aria-haspopup="listbox" aria-expanded={open}
-      aria-label="Выбрать танк" disabled={disabled} onClick={() => { setPage(0); setQuery(''); setOpen(!open); }}>
+      hint={open ? 'Закроет список и оставит текущий выбор.' : pickerHint} aria-label="Выбрать танк" disabled={disabled} onClick={() => { setPage(0); setQuery(''); setOpen(!open); }}>
       <span className="picker-label">{selected ? vehicleLabelFor(selected, vehicles) : 'Вся техника'}</span><span className="chevron">v</span>
     </Button>
     {open && <div className="picker-menu">
-      <label className="picker-search search-field"><span className="sr-only">Поиск техники</span><input type="search" value={query} maxLength={64} placeholder="Найти технику…" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
+      <label className="picker-search search-field"><span className="sr-only">Поиск техники</span><input data-hint="Введите часть названия, чтобы найти машину в списке." type="search" value={query} maxLength={64} placeholder="Найти технику…" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <div className="picker-options" role="listbox" aria-label="Техника">
-      <Button type="button" role="option" aria-selected={!selected} onClick={() => choose('')}>Вся техника</Button>
+      <Button type="button" hint={goal ? 'Снимет выбор машины. Чтобы сохранить цель, выберите одну машину.' : 'Покажет общую статистику по всем машинам.'} role="option" aria-selected={!selected} onClick={() => choose('')}>Вся техника</Button>
       {filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(vehicle => <Button type="button" role="option" aria-selected={selected === vehicle.name}
-        key={vehicle.name} title={vehicleLabel(vehicle.name, vehicle.label)} onClick={() => choose(vehicle.name)}><span className="picker-label">{vehicleLabel(vehicle.name, vehicle.label)}</span><span className="muted">{vehicle.battles}</span></Button>)}
+        key={vehicle.name} hint={(goal ? 'Выберет машину для цели' : 'Покажет статистику одной машины') + ' — ' + vehicleLabel(vehicle.name, vehicle.label) + '. Число справа показывает, сколько боёв сохранено.'} onClick={() => choose(vehicle.name)}><span className="picker-label">{vehicleLabel(vehicle.name, vehicle.label)}</span><span className="muted">{vehicle.battles}</span></Button>)}
       </div>
       {filtered.length === 0 && <p className="picker-empty" role="status">Совпадений нет</p>}
       {pages > 1 && <div className="page-controls picker-pages">
-        <Button type="button" aria-label="Предыдущая страница техники" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</Button>
+        <Button type="button" hint={current === 0 ? 'Вы уже на первой странице списка.' : 'Покажет предыдущую страницу списка техники.'} aria-label="Предыдущая страница техники" disabled={current === 0} onClick={() => setPage(current - 1)}>Назад</Button>
         <span>{String(current + 1) + ' / ' + pages}</span>
-        <Button type="button" aria-label="Следующая страница техники" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Далее</Button>
+        <Button type="button" hint={current + 1 >= pages ? 'Вы уже на последней странице списка.' : 'Покажет следующую страницу списка техники.'} aria-label="Следующая страница техники" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Далее</Button>
       </div>}
     </div>}
   </div>;

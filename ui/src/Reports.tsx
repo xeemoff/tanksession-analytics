@@ -30,9 +30,14 @@ export function ReportsView({ snapshot, compact = false }: { snapshot: Snapshot;
   ] : [];
   return <section className="reports-view" aria-label="Периодический отчёт">
     <div className="section-heading"><div><h2>Ваш отчёт</h2><p className="section-description">По выбранной технике · время получения результатов</p></div>
-      <div className="insight-switch report-periods" role="group" aria-label="Период отчёта">{([['week', '7 дней'], ['month', '30 дней'], ['all_time', 'Вся история']] as const).map(([key, label]) => <Button type="button" key={key} className={period === key ? 'active' : ''} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</Button>)}</div></div>
+      <div className="insight-switch report-periods" role="group" aria-label="Период отчёта">{([['week', '7 дней'], ['month', '30 дней'], ['all_time', 'Вся история']] as const).map(([key, label]) => <Button type="button" key={key}
+        hint={key === 'all_time' ? 'Покажет общий итог с начала вашей истории по выбранной технике.' : 'Покажет результаты, полученные за последние ' + label + ', по выбранной технике.'}
+        className={period === key ? 'active' : ''} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</Button>)}</div></div>
     <p className="report-range" data-testid="report-range">{reportRange(report)}</p>
-    {!compact && <div className="insight-switch" role="group" aria-label="Содержание отчёта"><Button type="button" className={tab === 'overview' ? 'active' : ''} aria-pressed={tab === 'overview'} onClick={() => setTab('overview')}>Кратко</Button><Button type="button" className={tab === 'vehicles' ? 'active' : ''} aria-pressed={tab === 'vehicles'} onClick={() => setTab('vehicles')}>По технике</Button></div>}
+    {!compact && <div className="insight-switch" role="group" aria-label="Содержание отчёта">
+      <Button type="button" hint="Покажет число боёв, долю побед, средний урон, кредиты и бонусный опыт за выбранный период." className={tab === 'overview' ? 'active' : ''} aria-pressed={tab === 'overview'} onClick={() => setTab('overview')}>Кратко</Button>
+      <Button type="button" hint="Покажет на графике результаты каждой машины за выбранный период." className={tab === 'vehicles' ? 'active' : ''} aria-pressed={tab === 'vehicles'} onClick={() => setTab('vehicles')}>По технике</Button>
+    </div>}
     {!compact && tab === 'vehicles' ? <GroupChart key={period} groups={report.vehicles} title="Техника за период" vehicles /> : <>
       <div className="report-totals"><article><span>БОЁВ</span><strong data-testid="report-battles">{formatNumber(report.summary.battles)}</strong></article>
         <article><span>ПОБЕДЫ</span><strong>{formatNumber(report.summary.win_rate, 1) + (report.summary.win_rate === null ? '' : '%')}</strong><small>{report.summary.known_outcomes + ' известных исходов'}</small></article>

@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { ControlHints } from './ControlHints';
 import { getMode } from './contracts';
 import './styles.css';
 
@@ -8,4 +9,4 @@ if (getMode(window.location.search) === 'gameface') {
   document.body.className += ' native-gameface';
 }
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<App />);
+if (root) createRoot(root).render(<><App /><ControlHints /></>);
