@@ -72,12 +72,13 @@ def migrate_goal_selectors(goals, records, resolve=None):
     return migrated
 
 
-def evaluate_goals(records, goals, account_id=None):
+def evaluate_goals(records, goals, account_id=None, include_totals=False):
     """Evaluate each account separately, even in the all-accounts view.
 
     An unbound goal is a template applied independently to each visible account.
-    An explicit account_id binds the goal to that account only. The optional
-    argument is the dashboard's account selection, including an empty history.
+    An explicit account_id binds the goal to that account only. The dashboard
+    can select an account even with an empty history. Only scored windows
+    expose an optional exact numerator for the hangar's percentage display.
     """
     ordered = sort_records(records)
     selected_account = _as_text(account_id).strip() if account_id else None
@@ -113,6 +114,7 @@ def evaluate_goals(records, goals, account_id=None):
             own = buckets[account].get(selector, [])
             sample = own[-goal['window']:]
             stats = summarize(sample)
+            total = None
             complete = len(sample) == goal['window']
             # A missing low-damage result must not award a target using only
             # the visible high-damage subset of the window.
@@ -131,11 +133,14 @@ def evaluate_goals(records, goals, account_id=None):
                 # Decide before display rounding; 1999.96 is not a 2000 target.
                 achieved = total >= goal['target_avg_damage'] * stats['damage_samples']
                 status = 'achieved' if achieved else 'not_achieved'
-            results.append({
+            result = {
                 'account_id': account,
                 'vehicle': goal['vehicle'], 'target': goal['target_avg_damage'],
                 'window': goal['window'], 'battles': len(sample),
                 'known_damage': stats['damage_samples'],
                 'avg_damage': stats['avg_damage'], 'status': status,
-            })
+            }
+            if include_totals and total is not None:
+                result['damage_total'] = total
+            results.append(result)
     return results

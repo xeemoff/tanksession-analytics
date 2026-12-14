@@ -66,11 +66,11 @@ function Metric({ label, value, detail, hint, emphasis = false, testId }: {
   </div>;
 }
 
-export function Trend({ series, windowSize }: { series: Snapshot['series']; windowSize: WindowSize }) {
+export function Trend({ series, windowSize, light = false }: { series: Snapshot['series']; windowSize: WindowSize; light?: boolean }) {
   const [selectedBattle, setSelectedBattle] = useState<number | null>(null);
   const known = series.filter(point => point.avg_damage !== null);
   if (known.length === 0) return <div className="chart-empty">
-    <strong>{'График появится после ' + windowSize + ' боёв'}</strong>
+    <strong>{series.length ? 'В сериях пока мало известных результатов' : 'График появится после ' + windowSize + ' боёв'}</strong>
     <span>Для каждой точки нужен известный урон минимум в 70% боёв окна.</span>
   </div>;
   const values = known.map(point => point.avg_damage as number);
@@ -79,7 +79,11 @@ export function Trend({ series, windowSize }: { series: Snapshot['series']; wind
   const range = Math.max(100, max - min);
   const lower = Math.max(0, min - range * 0.15);
   const upper = max + range * 0.15;
-  const x = (index: number) => 8 + index * (584 / Math.max(1, series.length - 1));
+  // Each point is centred in its own HTML button, including the two end points.
+  // The embedded renderer only has to draw the SVG, never route input to it.
+  const x = (index: number) => (index + 0.5) * 720 / series.length;
+  const ink = light ? '#85500f' : '#ffcf78';
+  const surface = light ? '#f6f8ec' : '#1e261f';
   const y = (value: number) => 138 - (value - lower) * (122 / (upper - lower));
   let paths: string[] = [];
   let current = '';
@@ -88,31 +92,51 @@ export function Trend({ series, windowSize }: { series: Snapshot['series']; wind
     current += (current ? ' L ' : 'M ') + x(index).toFixed(2) + ' ' + y(point.avg_damage).toFixed(2);
   });
   if (current) paths.push(current);
-  const lastIndex = series.reduce((last, point, index) => point.avg_damage === null ? last : index, 0);
-  const activeIndex = series.findIndex(point => point.battle === selectedBattle && point.avg_damage !== null);
-  const selectedIndex = activeIndex === -1 ? lastIndex : activeIndex;
-  const active = series[selectedIndex];
+  const active = known.find(item => item.battle === selectedBattle) || known[known.length - 1];
+  const position = known.indexOf(active);
+  const previous = known[position - 1];
+  const next = known[position + 1];
   const description = (point: Snapshot['series'][number]) => 'Бой ' + point.battle + ' · средний урон ' + formatNumber(point.avg_damage, 1) + ' · известно ' + point.known_damage + '/' + windowSize;
   return <div className="chart-wrap" aria-label={'Скользящий средний урон, окно ' + windowSize + ' боёв'}>
-    <div className="chart-range"><span>{formatNumber(max)}</span><span>СРЕДНИЙ УРОН</span></div>
-    <svg className="trend-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="group" aria-label="Динамика среднего урона">
-      {[22, 79, 137].map(row => <path key={row} d={'M 0 ' + row + ' L 600 ' + row} stroke="#344139" strokeWidth="1" fill="none" />)}
-      {paths.map((path, index) => <path key={index} d={path} stroke="#dfb875" strokeWidth="2.5" fill="none" />)}
-      {series.map((point, index) => point.avg_damage === null ? null : <circle key={point.battle} className="trend-point" data-trend-index={index} data-hint={description(point)}
-        cx={x(index)} cy={y(point.avg_damage)} r={index === selectedIndex ? 5 : 3} fill="#dfb875" role="button" tabIndex={index === selectedIndex ? 0 : -1}
-        aria-label={description(point)} aria-pressed={index === selectedIndex} onClick={() => setSelectedBattle(point.battle)} onFocus={() => setSelectedBattle(point.battle)}
-        onMouseEnter={() => setSelectedBattle(point.battle)} onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedBattle(point.battle); }
-          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-          event.preventDefault();
-          const indices = series.map((item, at) => item.avg_damage === null ? -1 : at).filter(at => at >= 0);
-          const position = indices.indexOf(index);
-          const next = indices[(position + (event.key === 'ArrowRight' ? 1 : indices.length - 1)) % indices.length];
-          event.currentTarget.ownerSVGElement?.querySelector<SVGElement>('[data-trend-index="' + next + '"]')?.focus();
-        }} />)}
-    </svg>
-    <div className="chart-axis"><span>{'Бой ' + series[0].battle}</span><span>{formatNumber(min) + ' — ' + formatNumber(max) + ' урона'}</span><span>{'Бой ' + series[series.length - 1].battle}</span></div>
-    <p className="trend-selection" aria-live="polite" data-testid="trend-detail">{description(active)}</p>
+    <div className="chart-range"><span>{'Максимум ' + formatNumber(max, 1)}</span><span>Средний урон</span></div>
+    <div className="trend-plot" role="group" aria-label="Динамика среднего урона">
+      <svg className="trend-svg" viewBox="0 0 720 150" preserveAspectRatio="none" aria-hidden="true">
+        {[16, 77, 138].map(row => <path key={row} d={'M 0 ' + row + ' L 720 ' + row} stroke={light ? '#bac5af' : '#465448'} strokeWidth="1" fill="none" />)}
+        {paths.map((path, index) => <path key={index} className="trend-line" d={path} stroke={ink} strokeWidth="3.5" fill="none" />)}
+        {series.map((point, index) => {
+          if (point.avg_damage === null) return null;
+          const selected = point === active;
+          return <circle key={point.battle} cx={x(index)} cy={y(point.avg_damage)} r={selected ? 7 : series.length > 36 ? 3 : 5}
+            fill={selected ? ink : surface} stroke={selected ? (light ? '#42280a' : '#fff3d0') : ink} strokeWidth={selected ? 2 : 2.5} />;
+        })}
+      </svg>
+      {series.map((point, index) => point.avg_damage === null
+        ? <span key={point.battle} className="trend-gap" aria-hidden="true" />
+        : <Button key={point.battle} type="button" className="trend-point" data-trend-index={index}
+          hint={'Бои ' + (point.battle - windowSize + 1) + '–' + point.battle + '. Средний урон ' + formatNumber(point.avg_damage, 1) + '. Нажмите, чтобы выбрать эту серию.'}
+          aria-label={description(point)} aria-pressed={point === active} tabIndex={point === active ? 0 : -1}
+          onClick={() => setSelectedBattle(point.battle)} onFocus={() => setSelectedBattle(point.battle)}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const step = event.key === 'ArrowRight' ? 1 : -1;
+            const target = known[(known.indexOf(point) + step + known.length) % known.length];
+            setSelectedBattle(target.battle);
+            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[data-trend-index="' + series.indexOf(target) + '"]')?.focus();
+          }} />)}
+    </div>
+    <div className="chart-axis"><span>{'Бой ' + series[0].battle}</span><span>{'Минимум ' + formatNumber(min, 1)}</span>
+      {series.length > 1 && <span>{'Бой ' + series[series.length - 1].battle}</span>}</div>
+    <div className="trend-readout">
+      <p className="trend-selection" aria-live="polite" data-testid="trend-detail">{description(active)}</p>
+      {known.length > 1 && <div className="trend-controls">
+        <Button type="button" aria-label="Предыдущая точка" disabled={!previous} hint={previous ? 'Покажет предыдущее среднее. Пропускает точки без данных.' : 'Выбрана первая доступная точка.'}
+          onClick={() => setSelectedBattle(previous.battle)}>Назад</Button>
+        <Button type="button" aria-label="Следующая точка" disabled={!next} hint={next ? 'Покажет следующее среднее. Пропускает точки без данных.' : 'Выбрана последняя доступная точка.'}
+          onClick={() => setSelectedBattle(next.battle)}>Далее</Button>
+      </div>}
+    </div>
+    <p className="trend-note">{(known.length > 1 ? 'Выберите точку мышью или кнопками «Назад» и «Далее». ' : '') + 'Для расчёта нужен урон минимум в 70% боёв серии.'}</p>
   </div>;
 }
 
@@ -126,7 +150,7 @@ export function DamageBars({ points }: { points: BattlePoint[] }) {
     (point.damage === null ? 'урон неизвестен' : formatNumber(point.damage) + ' урона');
   const description = (point: BattlePoint) => damageLabel(point) + ' · ' + outcomeLabel[point.outcome];
   return <div className="damage-chart">
-    <div className="chart-range"><span>{known ? formatNumber(Math.max(...points.map(point => point.damage || 0))) : '—'}</span><span>УРОН ЗА БОЙ</span></div>
+    <div className="chart-range"><span>{known ? 'Максимум ' + formatNumber(Math.max(...points.map(point => point.damage || 0))) : 'Нет данных'}</span><span>Урон за бой</span></div>
     <div className="damage-bars" role="group" aria-label="Урон отдельных боёв">
       {points.map(point => <Button key={point.battle} type="button" className={'damage-column damage-' + point.outcome + (active.battle === point.battle ? ' selected' : '')}
         aria-label={description(point)} hint={description(point) + '. Выберите столбец, чтобы оставить результат под графиком.'} aria-pressed={active.battle === point.battle} onClick={() => setSelected(point.battle)} onFocus={() => setSelected(point.battle)} onKeyDown={event => {
@@ -157,8 +181,8 @@ function DamagePanel({ snapshot }: { snapshot: Snapshot }) {
       <Button type="button" hint="Покажет до 24 последних боёв. Выберите столбец, чтобы увидеть урон и исход боя." className={!rolling ? 'active' : ''} aria-pressed={!rolling} onClick={() => setRolling(false)}>Урон за бой</Button>
       <Button type="button" hint={'Каждая точка показывает средний урон за последние ' + snapshot.selection.window + ' боёв к этому моменту. Новый бой сдвигает расчёт на один шаг.'} className={rolling ? 'active' : ''} aria-pressed={rolling} onClick={() => setRolling(true)}>Скользящее среднее</Button>
     </div>}
-    {!rolling && points ? <DamageBars points={points} /> : <><Trend series={snapshot.series} windowSize={snapshot.selection.window} />
-      {snapshot.coach ? <p className="trend-note">Скользящее среднее: для точки нужен известный урон минимум в 70% боёв окна.</p> : <Comparison snapshot={snapshot} />}</>}
+    {!rolling && points ? <DamageBars points={points} /> : <><Trend key={snapshot.selection.vehicle + '/' + snapshot.selection.window} series={snapshot.series} windowSize={snapshot.selection.window} light={snapshot.workspace?.preferences.theme === 'light'} />
+      {!snapshot.coach && <Comparison snapshot={snapshot} />}</>}
   </section>;
 }
 
@@ -221,20 +245,36 @@ function GoalCard({ goals, selected, editable = false }: { goals: Goal[]; select
     <div className="section-heading"><h2>Личная цель</h2><span className="subtle-tag">ПО ТЕХНИКЕ</span></div>
     <div className="goal-empty"><span className="target-symbol">◎</span><strong>Цель пока не задана</strong><p>{editable ? 'Откройте «Настройки» → «Цели» и задайте средний урон для своей машины.' : 'Добавьте цель по среднему урону в локальный файл goals.json.'}</p></div>
   </section>;
-  const percent = Math.max(0, Math.min(100, (goal.avg_damage || 0) * 100 / goal.target));
   const achieved = goal.status === 'achieved';
   const ambiguous = goal.status === 'identity_ambiguous';
+  const complete = goal.battles === goal.window && goal.known_damage === goal.window;
+  // Ten integer results have an exact one-decimal mean even on legacy hosts.
+  const total = goal.damage_total ?? (complete && goal.window === 10 && goal.avg_damage !== null
+    ? Math.round(goal.avg_damage * 10) : null);
+  const average = total === null ? goal.avg_damage : total / goal.window;
+  const required = goal.target * goal.window;
+  const extra = achieved && complete && total !== null ? Math.max(0, total - required) : 0;
+  const hundredths = extra * 10000 / required;
+  const bonus = extra === 0 ? '' : hundredths < 1 ? 'менее 0,01%' : '+' + formatNumber(Math.round(hundredths) / 100, 2) + '%';
+  const percent = average === null ? 0 : Math.min(100, average * 100 / goal.target);
+  const valueLabel = formatNumber(average, 3).replace(/0+$/, '').replace(/,$/, '');
   return <section className="goal-card">
     <div className="section-heading"><h2>Личная цель</h2><span className="subtle-tag">{goal.window + ' БОЁВ'}</span></div>
     {available.length > 1 && <div className="page-controls goal-navigation"><Button type="button" hint={current === 0 ? 'Это первая цель в списке.' : 'Покажет прогресс по предыдущей цели.'} aria-label="Предыдущая цель" disabled={current === 0} onClick={() => setIndex(current - 1)}>Назад</Button><span>{String(current + 1) + ' / ' + available.length}</span><Button type="button" hint={current + 1 >= available.length ? 'Это последняя цель в списке.' : 'Покажет прогресс по следующей цели.'} aria-label="Следующая цель" disabled={current + 1 >= available.length} onClick={() => setIndex(current + 1)}>Далее</Button></div>}
     <div className="goal-vehicle"><span className="target-symbol">◎</span><strong>{vehicleLabel(goal.vehicle, goal.vehicle_label)}</strong></div>
-    <div className="goal-values"><strong>{formatNumber(goal.avg_damage)}</strong><span>{'/ ' + formatNumber(goal.target)}</span></div>
+    <div className="goal-values"><strong>{valueLabel}</strong><span>{'/ ' + formatNumber(goal.target)}</span></div>
     <span className="small muted">средний урон за серию</span>
-    {!ambiguous && <div className="progress-track" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="Прогресс среднего урона">
+    {!ambiguous && average !== null && <div className="progress-track" role="progressbar"
+      aria-valuenow={Math.floor(percent * 100) / 100} aria-valuemin={0} aria-valuemax={100} aria-label="Прогресс среднего урона"
+      aria-valuetext={goalLabels[goal.status] + '. ' + valueLabel + ' из ' + formatNumber(goal.target) + (bonus ? '. Сверх цели ' + bonus : '')}>
       <div className={'progress-fill' + (achieved ? ' progress-done' : '')} style={{ width: percent + '%' }} />
     </div>}
     <div className="goal-status"><span className={achieved ? 'positive' : 'muted'}>{goalLabels[goal.status]}</span><span>{goal.battles + '/' + goal.window}</span></div>
-    <p className="tiny muted">{'Урон известен в ' + goal.known_damage + ' боях. ' + (ambiguous ? 'Старая история сохранена. Для цели выберите машину с подтверждённым идентификатором.' : 'Для достижения нужен известный урон во всей серии.')}</p>
+    {bonus && <div className="goal-excess" data-testid="goal-excess"
+      data-hint="Насколько средний урон превысил цель. Считаем по сумме урона за полную серию до округления среднего.">
+      <span>Сверх цели</span><strong>{bonus}</strong>
+    </div>}
+    <p className="tiny muted">{'Урон известен в ' + goal.known_damage + ' боях. ' + (ambiguous ? 'Старая история сохранена. Для цели выберите машину с подтверждённым идентификатором.' : complete ? 'Вся серия учтена.' : 'Для достижения нужен известный урон во всей серии.')}</p>
   </section>;
 }
 

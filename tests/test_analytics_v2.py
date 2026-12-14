@@ -14,6 +14,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'src/res/scripts/client/gui/mods'))
 from tanksession_analytics.presentation import build_snapshot, validate_request
 from tanksession_analytics.coach import build_coach
+from tanksession_analytics.goals import evaluate_goals
 from tanksession_analytics.workspace import DEFAULT_PREFERENCES, Workspace, validate_preferences
 from tanksession_analytics.insights import total_metric
 
@@ -132,6 +133,46 @@ class AnalyticsV2Tests(unittest.TestCase):
             self.assertEqual(days[-1]['key'], expected)
             self.assertEqual(result['reports']['periods'][0]['end_at'], stamp + 1)
             json.dumps(result, allow_nan=False)
+
+
+class GoalProgressTests(unittest.TestCase):
+    def test_completed_window_exposes_exact_sum_without_changing_legacy_results(self):
+        goal = {'vehicle': TYPE, 'window': 10, 'target_avg_damage': 1000}
+        rows = [row(i, damage=1225 + (i % 2)) for i in range(10)]
+        rows += [row(11, account_id='other', damage=9000)]
+        result = build_snapshot(rows, 'private-own', request(), goals=[goal], now=NOW)['goals'][0]
+        self.assertEqual(result['status'], 'achieved')
+        self.assertEqual(result['damage_total'], 12255)
+        self.assertEqual(result['avg_damage'], 1225.5)
+        self.assertNotIn('account_id', result)
+        self.assertNotIn('damage_total', evaluate_goals(rows, [goal], 'private-own')[0])
+
+    def test_rounded_average_cannot_hide_a_shortfall(self):
+        goal = {'vehicle': TYPE, 'window': 100, 'target_avg_damage': 2000}
+        rows = [row(i, damage=2000) for i in range(100)]
+        rows[-1]['damage'] = 1996
+        result = build_snapshot(rows, 'private-own', request(), goals=[goal], now=NOW + 6000)['goals'][0]
+        self.assertEqual(result['avg_damage'], 2000)
+        self.assertEqual(result['damage_total'], 199996)
+        self.assertEqual(result['status'], 'not_achieved')
+
+    def test_zero_partial_missing_and_unsafe_totals_are_distinct(self):
+        goals = [{'vehicle': TYPE, 'window': 10, 'target_avg_damage': 1000},
+                 {'vehicle': TYPE, 'window': 30, 'target_avg_damage': 1000}]
+        rows = [row(i, damage=0) for i in range(10)]
+        complete, partial = build_snapshot(rows, 'private-own', request(), goals=goals, now=NOW)['goals']
+        self.assertEqual(complete['damage_total'], 0)
+        self.assertEqual(partial['status'], 'in_progress')
+        self.assertNotIn('damage_total', partial)
+        rows[-1]['damage'] = None
+        missing = build_snapshot(rows, 'private-own', request(), goals=goals, now=NOW)['goals'][0]
+        self.assertEqual(missing['status'], 'insufficient_data')
+        self.assertNotIn('damage_total', missing)
+        rows[0]['damage'] = (1 << 53) - 1
+        rows[-1]['damage'] = 1
+        unsafe = build_snapshot(rows, 'private-own', request(), goals=goals, now=NOW)['goals'][0]
+        self.assertEqual(unsafe['status'], 'achieved')
+        self.assertNotIn('damage_total', unsafe)
 
 
 class ReportV2Tests(unittest.TestCase):

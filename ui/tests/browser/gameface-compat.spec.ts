@@ -126,6 +126,83 @@ test('light theme keeps selected picker text, pagination and empty search result
   }
 });
 
+test('light rolling chart accepts clicks at both ends and skips missing results when stepping', async ({ page }) => {
+  const series = [980, null, 910, 1020, 950, 1050, 1080, 1120].map((avg_damage, index) => ({
+    battle: 10 + index, avg_damage, known_damage: avg_damage === null ? 6 : 7
+  }));
+  await page.route('**/api/snapshot?*', async route => {
+    const data: Snapshot = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...data, series } });
+  });
+  await nativeHost(page, { theme: 'light' });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Динамика и цели').click();
+  const bars = page.getByRole('group', { name: 'Урон отдельных боёв' }).getByRole('button');
+  const detail = page.getByTestId('damage-detail');
+  const previous = await detail.innerText();
+  await bars.first().click();
+  await expect(detail).not.toHaveText(previous);
+  await expect(bars.first()).toHaveAttribute('aria-pressed', 'true');
+  await button('Скользящее среднее').click();
+  const points = page.getByRole('group', { name: 'Динамика среднего урона' }).locator('button.trend-point[data-trend-index]');
+  const known = series.filter(point => point.avg_damage !== null);
+  await expect(points).toHaveCount(known.length);
+  for (const point of await points.all()) {
+    const box = (await point.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(28);
+    expect(box.height).toBeGreaterThanOrEqual(32);
+  }
+  for (const selector of ['.chart-axis span', '.chart-range span']) {
+    const sizes = await page.locator(selector).evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
+  }
+  const selected = async (index: number) => {
+    await expect(points.nth(index)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('trend-detail')).toContainText('Бой ' + known[index].battle);
+  };
+  // Click the painted markers themselves as well as the larger HTML targets.
+  const dots = page.locator('.trend-svg circle');
+  await expect(dots).toHaveCount(known.length);
+  for (let i = 0; i < known.length; i++) {
+    const dot = (await dots.nth(i).boundingBox())!;
+    await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await selected(i);
+  }
+  await points.first().click();
+  await selected(0);
+  await points.first().press('ArrowRight');
+  await selected(1);
+  await points.nth(1).press('ArrowLeft');
+  await selected(0);
+  await points.last().click();
+  await selected(known.length - 1);
+  await button('Предыдущая точка').click();
+  await selected(known.length - 2);
+  await button('Следующая точка').click();
+  await selected(known.length - 1);
+});
+
+test('goal shows the exact excess with a filled high-contrast bar on both charts', async ({ page }) => {
+  await page.route('**/api/snapshot?*', async route => {
+    const data: Snapshot = await (await route.fetch()).json();
+    data.goals = [{ vehicle: 'IS-7', target: 1000, window: 10, battles: 10, known_damage: 10,
+      avg_damage: 1225.5, damage_total: 12255, status: 'achieved' }];
+    await route.fulfill({ json: data });
+  });
+  await nativeHost(page, { theme: 'light' });
+  await page.getByRole('button', { name: 'Динамика и цели' }).click();
+  const track = page.getByRole('progressbar', { name: 'Прогресс среднего урона' });
+  await expect(track).toHaveAttribute('aria-valuenow', '100');
+  await expect(track).toHaveCSS('height', '12px');
+  expect(await contrastRatio(track.locator('.progress-fill'), 'backgroundColor')).toBeGreaterThanOrEqual(3);
+  await expect(page.locator('.goal-values strong')).toHaveText('1 225,5');
+  await expect(page.getByTestId('goal-excess')).toContainText('+22,55%');
+  await page.getByRole('button', { name: 'Скользящее среднее', exact: true }).click();
+  await expect(page.getByTestId('goal-excess')).toContainText('+22,55%');
+  await expect(page.getByTestId('goal-excess')).toBeInViewport();
+});
+
 test('goal coverage reads as one continuous text node in the embedded layout', async ({ page }) => {
   await nativeHost(page);
   await page.getByRole('button', { name: 'Динамика и цели', exact: true }).click();

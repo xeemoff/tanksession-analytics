@@ -71,6 +71,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -80,6 +81,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,
@@ -683,6 +685,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -692,6 +695,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,
@@ -1195,6 +1199,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -1204,6 +1209,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,
@@ -1696,6 +1702,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -2179,6 +2186,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -2586,6 +2594,7 @@
       {
         "avg_damage": 2949.5,
         "battles": 10,
+        "damage_total": 29495,
         "known_damage": 10,
         "status": "achieved",
         "target": 2700,
@@ -3853,6 +3862,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,
@@ -4220,6 +4230,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,
@@ -4581,6 +4592,7 @@
       {
         "avg_damage": 1639.5,
         "battles": 10,
+        "damage_total": 16395,
         "known_damage": 10,
         "status": "not_achieved",
         "target": 2600,

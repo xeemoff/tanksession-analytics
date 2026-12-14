@@ -54,11 +54,25 @@ h1 { display: flex; flex-direction: row; align-items: center; font-size: 24px; l
 .section-heading { display: flex; flex-direction: row; align-items: center; justify-content: space-between; flex-shrink: 0; min-width: 0; }
 h2 { display: flex; flex-direction: row; color: #dfe7d8; font-size: 15px; line-height: 20px; font-weight: 600; }
 .subtle-tag { display: flex; flex-direction: row; color: #8f9e88; font-size: 9px; letter-spacing: 1px; }
-.chart-wrap { display: flex; flex-direction: column; margin-top: 14px; min-width: 0; }
-.chart-range { display: flex; flex-direction: row; justify-content: space-between; color: #a5b09c; font-size: 10px; }
-.chart-range span + span { font-size: 8px; letter-spacing: 1.4px; color: #6f7f6c; }
-.trend-svg { display: flex; flex-shrink: 0; width: 100%; height: 114px; }
-.chart-axis { display: flex; flex-direction: row; justify-content: space-between; margin-top: 4px; color: #879581; font-size: 10px; }
+.chart-wrap { display: flex; flex-direction: column; margin-top: 7px; min-width: 0; }
+.chart-range, .chart-axis { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; color: #c7d3bd; font-size: 14px; font-weight: 600; line-height: 20px; }
+.chart-range span + span { font-size: 13px; }
+.chart-axis { margin-top: 5px; }
+.trend-plot { position: relative; display: flex; flex-direction: row; flex-shrink: 0; height: 150px; margin-top: 4px; }
+.trend-svg { position: absolute; top: 0; left: 0; width: 100%; height: 150px; pointer-events: none; }
+/* HTML columns are the only input layer, including when the engine ignores SVG events. */
+.trend-plot .trend-point, .trend-plot .trend-gap {
+  position: relative; display: block; flex: 1 1 0; min-width: 0; height: 150px;
+  padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent;
+}
+.trend-card .trend-plot .trend-point[aria-pressed="true"] { background: rgba(250, 202, 104, 0.09); border-bottom: 3px solid #ffcf78; }
+.trend-card .trend-plot .trend-point.is-enabled:hover { background: rgba(250, 202, 104, 0.17); }
+.trend-plot .trend-point:focus { outline-offset: -2px; }
+.trend-readout { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 9px; }
+.trend-selection { display: block; font-size: 14px; font-weight: 600; color: #ffdfa9; line-height: 21px; margin-right: 8px; }
+.trend-controls { display: flex; flex-direction: row; margin: 3px 0; }
+.trend-controls button { min-height: 34px; padding: 5px 12px; }
+.trend-controls button + button { margin-left: 6px; }
 .comparison-row, .comparison-note { display: flex; flex-direction: row; flex-shrink: 0; align-items: center; margin-top: 13px; padding: 12px 0; border-top: 1px solid #343e32; font-size: 11px; }
 .comparison-row > span { display: flex; flex-direction: row; align-items: center; }
 .comparison-row > span + span { margin-left: 23px; }
@@ -71,13 +85,16 @@ h2 { display: flex; flex-direction: row; color: #dfe7d8; font-size: 15px; line-h
 .goal-vehicle { display: flex; flex-direction: row; align-items: center; margin-top: 19px; }
 .target-symbol { display: flex; flex-direction: row; font-size: 26px; line-height: 27px; color: #afbd8c; margin-right: 10px; }
 .goal-vehicle strong { font-size: 16px; font-weight: 600; }
-.goal-values { display: flex; flex-direction: row; align-items: baseline; margin-top: 12px; margin-bottom: 1px; }
+.goal-values { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; margin-top: 12px; margin-bottom: 1px; }
 .goal-values strong { font-size: 28px; font-weight: 600; line-height: 33px; }
-.goal-values > span { font-size: 15px; margin-left: 7px; color: #9eac91; }
-.progress-track { display: flex; flex-direction: row; height: 5px; background: #3b4433; border-radius: 3px; margin-top: 15px; overflow: hidden; }
-.progress-fill { display: flex; flex-direction: row; height: 5px; background: #c5b276; }
-.progress-done { background: #a5c17f; }
-.goal-status { display: flex; flex-direction: row; justify-content: space-between; margin-top: 9px; margin-bottom: 10px; font-size: 11px; }
+.goal-values > span { font-size: 16px; margin-left: 7px; color: #bac5af; }
+.goal-card .small, .goal-card .tiny { font-size: 13px; line-height: 18px; }
+.progress-track { display: flex; flex-direction: row; height: 12px; flex-shrink: 0; background: #444f40; border-radius: 5px; margin-top: 16px; overflow: hidden; }
+.progress-fill { display: block; height: 12px; background: #ffcf78; }
+.progress-done { background: #80de9f; }
+.goal-status { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin: 10px 0; font-size: 14px; font-weight: 600; }
+.goal-excess { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: 2px 0 12px; padding: 10px 12px; background: #1f402e; border: 1px solid #5c976c; border-radius: 5px; color: #c2f7ca; font-size: 14px; }
+.goal-excess strong { font-size: 21px; line-height: 26px; }
 .goal-empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; flex: 1 1 0; margin-top: 18px; }
 .goal-empty strong { font-size: 13px; margin: 10px 0 7px; }
 .goal-empty p { display: block; color: #99a88e; font-size: 11px; line-height: 17px; }
@@ -273,7 +290,7 @@ body.native-gameface, .native-gameface .page { background-color: transparent; }
 .damage-bar-area { display: flex; flex: 1 1 auto; width: 100%; align-items: center; justify-content: flex-end; flex-direction: column; }
 .damage-bar { display: block; width: 70%; background: #9ca68b; border-radius: 2px 2px 0 0; }
 .damage-missing { font-size: 12px; }
-.damage-bar-number { display: block; font-size: 10px; min-height: 15px; color: #bac4b2; text-align: center; }
+.damage-bar-number { display: block; font-size: 13px; min-height: 17px; color: #bac4b2; text-align: center; }
 .damage-detail .outcome-label { margin-left: 5px; }
 .damage-detail { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 10px; color: #f0d5a0; font-size: 14px; }
 .insights-section { display: flex; flex-direction: column; flex-shrink: 0; }
@@ -398,10 +415,6 @@ button { transition: background-color 130ms ease-out, border-color 130ms ease-ou
 .history-no-results strong { color: #d5dfc9; margin-bottom: 8px; }
 .history-no-results > span, .battle-metadata { display: block; font-size: 12px; line-height: 18px; color: #b4c1a9; }
 .battle-metadata { margin-top: 3px; }
-.trend-point { cursor: pointer; stroke: #1e261f; stroke-width: 1; }
-.trend-point:focus { outline: none; stroke: #f7e8be; stroke-width: 2; }
-.trend-point:hover { stroke: #f7e8be; stroke-width: 2; }
-.trend-selection { display: block; color: #e6cf9a; font-size: 12px; line-height: 18px; margin-top: 8px; }
 .dashboard-module-tabs { flex-wrap: wrap; margin: 0 0 10px; }
 .dashboard-module-tabs button { margin-bottom: 6px; font-size: 12px; }
 .dashboard-panel > .goal-card { width: auto; margin-left: 0; }
@@ -667,8 +680,12 @@ button { transition: background-color 130ms ease-out, border-color 130ms ease-ou
 .theme-light .vehicle-art-hull { fill: #819264; stroke: #435e30; }
 .theme-light .vehicle-art-turret { fill: #9aaa7b; stroke: #476133; }
 .theme-light .vehicle-art-unknown { fill: #705118; }
-.theme-light .trend-point { stroke: #3e512c; }
-.theme-light .trend-point:focus, .theme-light .trend-point:hover { stroke: #4a3512; }
+.theme-light .trend-plot .trend-point[aria-pressed="true"] { background: rgba(144, 81, 5, 0.09); border-bottom-color: #85500f; }
+.theme-light .trend-plot .trend-point.is-enabled:hover { background: rgba(144, 81, 5, 0.18); }
+.theme-light .progress-track { background: #c1ccb6; }
+.theme-light .progress-fill { background: #895411; }
+.theme-light .progress-done { background: #15643e; }
+.theme-light .goal-excess { background: #dcebd6; color: #145330; border-color: #719474; }
 .theme-light .activity-cell { background: #edf2e5; border-color: #f5f6ef; }
 .theme-light .activity-intensity { background: #a5ba8e; }
 .theme-light .activity-cell > .activity-label, .theme-light .activity-cell > strong { color: #2d4523; }

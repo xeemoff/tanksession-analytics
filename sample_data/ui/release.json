@@ -2713,6 +2713,7 @@
     {
       "avg_damage": 1200.0,
       "battles": 10,
+      "damage_total": 12000,
       "known_damage": 10,
       "status": "not_achieved",
       "target": 2700,

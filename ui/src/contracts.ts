@@ -24,7 +24,7 @@ export interface Summary {
 }
 export interface Goal {
   vehicle: string; vehicle_label?: string; target: number; window: number; battles: number; known_damage: number;
-  avg_damage: number | null;
+  avg_damage: number | null; damage_total?: number;
   status: 'no_data' | 'in_progress' | 'insufficient_data' | 'identity_ambiguous' | 'achieved' | 'not_achieved';
 }
 export interface DamageScenario {
@@ -167,6 +167,17 @@ function summary(value: unknown): value is Summary {
     && (value.known_outcomes as number) <= (value.battles as number)
     && (value.damage_samples as number) <= (value.battles as number);
 }
+// Older snapshots only carry a one-decimal average. An exact sum, when
+// supplied, must describe the same complete goal and its unrounded verdict.
+function goalTotal(value: Record<string, unknown>): boolean {
+  if (!('damage_total' in value)) return true;
+  const { damage_total, avg_damage, target, window, status } = value;
+  return count(damage_total) && number(avg_damage) && count(target) && target > 0 && target <= 50000
+    && count(window) && window >= 10 && window <= 1000 && value.battles === window && value.known_damage === window
+    && Math.abs(damage_total / window - avg_damage) <= 0.050001
+    && status === (damage_total >= target * window ? 'achieved' : 'not_achieved');
+}
+
 function selection(value: unknown): value is Selection {
   return record(value) && text(value.vehicle) && [10, 30, 100].indexOf(value.window as number) !== -1
     && (!('page' in value) || count(value.page))
@@ -543,7 +554,7 @@ export function parseSnapshot(raw: unknown): Snapshot {
   if (!array(raw.goals, 30) || !raw.goals.every(v => record(v) && text(v.vehicle)
       && (!('vehicle_label' in v) || text(v.vehicle_label))
       && count(v.target) && count(v.window) && count(v.battles) && count(v.known_damage)
-      && metric(v.avg_damage) && ['no_data', 'in_progress', 'insufficient_data', 'identity_ambiguous', 'achieved', 'not_achieved'].includes(v.status as string))) return fail();
+      && v.target > 0 && goalTotal(v) && metric(v.avg_damage) && ['no_data', 'in_progress', 'insufficient_data', 'identity_ambiguous', 'achieved', 'not_achieved'].includes(v.status as string))) return fail();
   if (!array(raw.history, 12) || !raw.history.every(v => record(v) && count(v.timestamp) && v.timestamp <= 253402300799 && text(v.vehicle)
       && (!('vehicle_label' in v) || text(v.vehicle_label))
       && [null, 'unknown', 'win', 'loss', 'draw'].includes(v.outcome as string | null) && metric(v.damage) && metric(v.xp)

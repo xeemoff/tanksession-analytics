@@ -381,8 +381,11 @@ def build_snapshot(records, account_id, request=None, goals=None, diagnostics=No
                       if not request['vehicle'] or
                       resolve(goal['vehicle']) == request['vehicle']]
     rendered_goals = []
-    for goal in evaluate_goals(raw_own, relevant_goals, account_id=account):
+    for goal in evaluate_goals(raw_own, relevant_goals, account_id=account, include_totals=True):
         value = dict((key, value) for key, value in goal.items() if key != 'account_id')
+        # A sum can exceed JavaScript's safe range even when every hit fits.
+        if value.get('damage_total', 0) > MAX_JS_INTEGER:
+            del value['damage_total']
         rendered_goals.append(_labelled(value, resolve(goal['vehicle']), labels))
     # These calculations only depend on their trailing windows. Limit the
     # repeated sorts inside analytics while preserving absolute battle numbers.
